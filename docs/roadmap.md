@@ -18,6 +18,11 @@ This roadmap tracks the progression from offline repository engineering through 
 - [x] Pinned WSL2 toolchain: OpenTofu `1.13.10` and ShellCheck `0.11.0` installed; provider lock file generated.
 - [x] Python toolchain (`ansible-core 2.21.6`, `ansible-lint 26.11.1`, `yamllint 1.38.0`) and repo-local collections installed; `bash scripts/validate-offline.sh --strict` passes with zero skipped checks (2026-11-28, WSL2 copy: 12 passed, 0 skipped, 0 failed).
 - [x] Move day-to-day work to the WSL2 ext4 working copy (`~/src/homelab`) and open it in Cursor via WSL.
+- [x] Prepare public repository: MIT license, sensitive values removed from tracked files and Git history, local secrets moved to gitignored files (2026-11-28: `gitleaks` reports no leaks on the full history and on the HEAD snapshot; history recreated with 4 commits).
+- [x] Publish `main` to `github.com/WAndrejew/cka-cks-homelab` over SSH (2026-11-28).
+- [ ] Verify GitHub Secret Scanning and Push Protection are enabled in the repository settings. Not verified by the agent; the push happened before this was confirmed.
+- [x] Mark cloud-init outputs of `libvirt_vm` as `sensitive = true` (2026-11-28; `tofu validate`, `tofu test` and `tofu plan` pass, plan reports no changes).
+- [x] Accept [ADR-0007](adr/0007-passwordless-sudo-on-lab-guests.md): passwordless sudo for the administrative user on lab guests only (2026-11-28, user decision).
 
 ---
 
@@ -95,3 +100,10 @@ No Ansible playbook or OpenTofu configuration may be applied until all gate crit
 
 - [ ] **CKA Drills:** `etcd` snapshot backup/restore, minor version upgrade drills, broken `kubelet`/static-pod troubleshooting, RBAC/NetworkPolicy/Ingress/Gateway API labs, optional 2-worker scheduling/drain labs (with adjusted VM RAM budget).
 - [ ] **CKS Drills:** API server audit policy, Pod Security Admission, AppArmor & seccomp profiles, runtime threat detection (Falco), container/SBOM vulnerability scanning (Trivy), supply-chain admission controls.
+
+---
+
+## Open Decisions
+
+- [ ] **Secrets management:** SOPS with age or Ansible Vault. No secret is stored in the repository yet; local values stay in gitignored files and the password manager. Decide before any secret must live in Git (for example for GitOps).
+- [ ] **OpenTofu state backend:** Local state with OpenTofu native state encryption is the candidate. The encryption block was validated with OpenTofu `1.13.10` in a test configuration only. The passphrase source is not decided, and the existing state is not migrated.
