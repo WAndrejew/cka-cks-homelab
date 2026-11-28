@@ -1,0 +1,31 @@
+---
+description: Ansible configuration management, idempotency, and host safety standards
+globs: platform/infra/ansible/**
+alwaysApply: false
+---
+
+# Ansible Standards
+
+## Module & Task Conventions
+
+- Always use Fully Qualified Collection Names (FQCN), e.g., `ansible.builtin.apt`, `ansible.posix.sysctl`, `community.general.ufw`.
+- Ensure every task is idempotent and supports `--check --diff` whenever safe.
+- Avoid `ansible.builtin.shell` and `ansible.builtin.command` when a native module exists.
+- When `command` or `shell` is unavoidable, explicitly set `changed_when`, `failed_when`, or `creates`/`removes`, and set `executable: /bin/bash` with `set -euo pipefail` for pipelines.
+- Set explicit `owner`, `group`, and four-digit octal `mode` (e.g., `'0644'`, `'0600'`, `'0755'`) on all file, directory, and template tasks.
+
+## Lockout-Safe SSH & Firewall Sequencing
+
+- Validate SSH daemon configuration syntax (`validate: /usr/sbin/sshd -t -f %s`) before writing drop-ins under `/etc/ssh/sshd_config.d/`, then validate the merged configuration (`sshd -t`) and assert effective values (`sshd -T`) inside `block`/`rescue` with backup-based rollback.
+- Before disabling password authentication, prove key login with an independent connection from the control node (`ControlPath=none`, `PreferredAuthentications=publickey`); never rely on the multiplexed Ansible session.
+- Do not set `Port` in sshd drop-ins: Ubuntu 26.04 uses `ssh.socket` activation, which owns the listening port.
+- Register explicit UFW allow rules for OpenSSH (`22/tcp`) **before** enabling UFW (`state: enabled`), and flush SSH handlers before firewall changes.
+- Reload `ssh.service` (`state: reloaded`, not hard `restarted`) via handlers so active control sessions survive configuration updates.
+
+## Variables, Secrets & Preflight
+
+- Never commit plaintext passwords, private keys, or tokens; parameterize sensitive inputs and keep environment overrides gitignored.
+- Place role defaults in `roles/<role>/defaults/main.yml` and environment-wide values in `inventories/<env>/group_vars/`.
+- Run read-only preflight assertions (`host_preflight`) before mutating host packages, storage, or network state. Preflight checks only prerequisites; conditions established by later roles (e.g. `/dev/kvm`, headless memory) are verified afterwards (`post_foundation.yml`).
+- Collections are pinned exactly in `requirements.yml` and installed repo-locally (`platform/infra/ansible/collections/`, gitignored).
+- Run Ansible from a WSL2 ext4 working copy or with `ANSIBLE_CONFIG` set; Ansible ignores `ansible.cfg` in world-writable directories such as `/mnt/c`.

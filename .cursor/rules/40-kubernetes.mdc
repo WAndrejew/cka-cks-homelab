@@ -1,0 +1,20 @@
+---
+description: Kubernetes, kubeadm, CKA and CKS certification environment conventions
+globs: kubernetes/**,platform/infra/ansible/**/k8s*,docs/**
+alwaysApply: false
+---
+
+# Kubernetes & CKA/CKS Standards
+
+## Exam Parity & Stack Alignment
+
+- Prefer upstream `kubeadm`, `kubelet`, `kubectl`, and `containerd` (`SystemdCgroup = true` on Ubuntu 26.04 `cgroup v2`) over opinionated distributions (`k3s`, `microk8s`, `minikube`).
+- Align Kubernetes minor versions with active Linux Foundation CKA/CKS exam environments (`v1.37` candidate as of November 2026); keep versions parameterized.
+- Use a CNI that enforces standard Kubernetes `NetworkPolicy` resources (Calico default) within the 7.5 GiB host RAM budget.
+- Keep swap strictly disabled inside Kubernetes guest VMs (`swapoff`), even when host-level safety `zram` is active on the hypervisor.
+
+## Certification Boundary & Security
+
+- Separate automated VM/node prerequisite setup from cluster lifecycle operations (`kubeadm init`, `kubeadm join`, upgrades, `etcd` backup/restore) so manual CKA/CKS practice remains frictionless.
+- Do not automatically solve certification exercises or over-automate troubleshooting scenarios unless explicitly requested.
+- Apply CKS secure-by-default practices: least-privilege RBAC, explicit `securityContext`, Pod Security Standards, and NetworkPolicy isolation where applicable.

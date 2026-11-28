@@ -1,0 +1,79 @@
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Secrets, keys, and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.csr
+*.p12
+*.pfx
+*id_ed25519*
+*id_rsa*
+*id_ecdsa*
+known_hosts
+kubeconfig
+*.kubeconfig
+admin.conf
+.vault_pass
+*vault_pass*
+
+# Virtualization and disk images
+*.qcow2
+*.img
+*.iso
+*.vmdk
+*.raw
+
+# OpenTofu / Terraform (note: .terraform.lock.hcl is intentionally tracked)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+!*.tfvars.json.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Environment-specific Ansible values (templates use the .example suffix)
+/platform/infra/ansible/inventories/*/host_vars/*
+!/platform/infra/ansible/inventories/*/host_vars/*.example
+
+# Ansible and Python tooling
+*.retry
+.ansible/
+platform/infra/ansible/collections/
+facts_cache/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Generated output and logs
+*.log
+tmp/
+dist/
+
+# Local working notes (not versioned)
+/.devops/
+/docs/local/
+
+# Third-party course material (Linux Foundation, copyrighted; not versioned)
+/docs/lfs258/

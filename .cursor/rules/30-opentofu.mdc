@@ -1,0 +1,29 @@
+---
+description: OpenTofu and dmacvicar/libvirt v0.9+ infrastructure provisioning standards
+globs: platform/infra/tofu/**
+alwaysApply: false
+---
+
+# OpenTofu & Libvirt Standards
+
+## Provider & Version Pinning
+
+- Root module pins OpenTofu `>= 1.13.0, < 1.14.0` and `dmacvicar/libvirt` **`= 0.9.9`** (pre-1.0, breaking schema changes between patch releases); reusable modules use `>= 0.9.9, < 0.10.0`. Provider upgrades require schema re-verification.
+- **CRITICAL**: `dmacvicar/libvirt` `v0.9.x` is a Plugin Framework rewrite generated directly from `libvirtxml` schemas. Never copy legacy `v0.7.x`/`v0.8.x` attributes (`base_volume_id`, domain-level `cloudinit`, `network_interface`, flat `disk { volume_id = ... }`).
+- Verify resource blocks (`libvirt_pool`, `libvirt_network`, `libvirt_volume`, `libvirt_cloudinit_disk`, `libvirt_domain`) against official `v0.9.x` schema documentation.
+- Track `.terraform.lock.hcl` in Git once generated; never commit `*.tfstate*`, `*.tfplan`, or unexampled `*.tfvars`.
+
+## Addressing, Images & Cloud-Init
+
+- The libvirt network DHCP host reservations (MAC -> IP) are the single source of truth for VM addresses; guests use DHCP matched by MAC. Never add a second static addressing path.
+- Render cloud-init documents with `yamlencode()` instead of text templates.
+- Pin the Ubuntu cloud image by release serial, verify it with `scripts/fetch-cloud-image.sh` (signed SHA256SUMS), and keep the serial in the base volume name. `create.content.url` paths are read on the OpenTofu runner, not on the hypervisor.
+- Cover guardrails and rendered cloud-init with `tofu test` using `mock_provider` (offline).
+
+## Resource & Budget Guardrails
+
+- Keep VM compute and storage thin-provisioned (`qcow2` overlays backed by a shared read-only base cloud image volume with `discard = "unmap"`).
+- Respect the physical host's 7.5 GiB RAM ceiling: enforce `validation` checks preventing accidental total VM memory allocation beyond `max_total_vm_memory_mib` when scaling `worker_count`.
+- Parameterize SSH public keys, network CIDRs, image paths, and storage pool paths—never hardcode workstation-specific paths or credentials.
+- Parameterize `libvirt_uri` (`qemu+sshcmd://...` from WSL2 is provider-specific; `virsh` needs `qemu+ssh://` or `ssh homelab virsh -c qemu:///system`).
+- Validate all changes with `tofu fmt -check -recursive`, `tofu validate`, `tofu test`, and `tofu plan` before any `tofu apply` (which requires explicit user approval).

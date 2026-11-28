@@ -1,0 +1,8 @@
+# Top-level developer tooling pins (Python 3.12, WSL2 Ubuntu 24.04).
+# ansible-core 2.21.x is the newest series supporting Python 3.12 (2.22 requires >= 3.13).
+# Regenerate the hash-locked requirements-dev.txt after changing pins (last run: pip-tools 7.7.0):
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras \
+#     --output-file requirements-dev.txt requirements-dev.in
+ansible-core==2.21.6
+ansible-lint==26.11.1
+yamllint==1.38.0

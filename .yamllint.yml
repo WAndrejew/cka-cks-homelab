@@ -1,0 +1,44 @@
+---
+extends: default
+
+ignore: |
+  .git/
+  .terraform/
+  .venv/
+  venv/
+  .ansible/
+  platform/infra/ansible/collections/
+  docs/lfs258/
+  # cloud-init requires the exact header "#cloud-config" as the first line, which yamllint
+  # reports as a comment-spacing warning. The file is validated with a YAML parser instead.
+  installer/autoinstall/user-data.yaml
+  facts_cache/
+  tmp/
+  dist/
+
+rules:
+  braces:
+    min-spaces-inside: 0
+    max-spaces-inside: 1
+  brackets:
+    min-spaces-inside: 0
+    max-spaces-inside: 1
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: false
+  document-start:
+    present: true
+  indentation:
+    spaces: 2
+    indent-sequences: true
+  line-length:
+    max: 120
+    level: warning
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true
+  truthy:
+    allowed-values:
+      - "true"
+      - "false"
+    check-keys: false

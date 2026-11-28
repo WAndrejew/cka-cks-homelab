@@ -1,0 +1,59 @@
+---
+description: Homelab project context and objectives
+alwaysApply: true
+---
+
+# Project Overview
+
+This repository manages a local Kubernetes Homelab
+for CKA and CKS certification preparation.
+
+The infrastructure is brownfield.
+The repository is greenfield.
+
+# Objectives
+
+- Build reproducible local infrastructure.
+- Practice Kubernetes administration and troubleshooting.
+- Prepare for CKA and CKS certifications.
+- Apply Infrastructure as Code and GitOps principles.
+- Minimize unnecessary operational complexity.
+
+# Project Context
+
+Use the following documents as persistent project context:
+
+- docs/context.md
+- docs/inventory.md
+- docs/architecture.md
+- docs/roadmap.md
+- docs/adr/
+
+Read relevant documents before making architectural
+or infrastructure decisions.
+
+Update the documentation after verified changes.
+
+# Infrastructure Constraints
+
+- Limited physical hardware resources.
+- Local network environment.
+- No public internet exposure required.
+- Existing host configuration must be preserved.
+- Hardware capabilities must be verified before
+  selecting infrastructure components.
+
+# Certification Strategy
+
+- Separate infrastructure automation from learning exercises.
+- Prefer kubeadm for exam-oriented Kubernetes environments.
+- Preserve opportunities for manual administration.
+- Do not automatically solve certification exercises
+  unless explicitly requested.
+
+# Architecture Decisions
+
+- Do not introduce technologies without justification.
+- Evaluate resource consumption before selecting components.
+- Document significant decisions as ADRs.
+- Treat proposed technologies as candidates until approved.

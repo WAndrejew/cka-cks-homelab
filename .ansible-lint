@@ -1,0 +1,20 @@
+---
+# The production profile already enforces fqcn, name[casing], no-changed-when and yaml.
+profile: production
+
+exclude_paths:
+  - .cursor/
+  - .git/
+  - .terraform/
+  - .venv/
+  - venv/
+  - platform/infra/ansible/collections/
+  - docs/
+  - scripts/
+  - platform/infra/tofu/
+
+# Collections are installed explicitly via scripts/install-dev-toolchain.sh with exact pins.
+offline: true
+
+warn_list:
+  - experimental
