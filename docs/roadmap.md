@@ -20,7 +20,7 @@ This roadmap tracks the progression from offline repository engineering through 
 - [x] Move day-to-day work to the WSL2 ext4 working copy (`~/src/homelab`) and open it in Cursor via WSL.
 - [x] Prepare public repository: MIT license, sensitive values removed from tracked files and Git history, local secrets moved to gitignored files (2026-11-28: `gitleaks` reports no leaks on the full history and on the HEAD snapshot; history recreated with 4 commits).
 - [x] Publish `main` to `github.com/WAndrejew/cka-cks-homelab` over SSH (2026-11-28).
-- [ ] Verify GitHub Secret Scanning and Push Protection are enabled in the repository settings. Not verified by the agent; the push happened before this was confirmed.
+- [x] GitHub Secret Scanning: no findings in the repository Security tab (2026-11-28, reported by the user). Enablement of Push Protection is not confirmed by the agent.
 - [x] Mark cloud-init outputs of `libvirt_vm` as `sensitive = true` (2026-11-28; `tofu validate`, `tofu test` and `tofu plan` pass, plan reports no changes).
 - [x] Accept [ADR-0007](adr/0007-passwordless-sudo-on-lab-guests.md): passwordless sudo for the administrative user on lab guests only (2026-11-28, user decision).
 
