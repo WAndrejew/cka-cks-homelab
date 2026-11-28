@@ -1,0 +1,5 @@
+# Managed by Ansible (role: kvm_libvirt). Do not edit by hand.
+# Included by abstractions/libvirt-qemu via `include if exists <local/abstractions/libvirt-qemu>`.
+# Grants QEMU guests access to the custom homelab storage pool (default image paths are already covered).
+{{ kvm_libvirt_pool_dir }}/ r,
+{{ kvm_libvirt_pool_dir }}/** rwk,

@@ -1,0 +1,8 @@
+# Managed by Ansible (role: power_management)
+# Prevent laptop lid closure or idle timers from suspending the headless KVM hypervisor.
+[Login]
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+LidSwitchIgnoreInhibited=no
+IdleAction=ignore

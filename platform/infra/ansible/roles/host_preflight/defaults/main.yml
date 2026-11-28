@@ -1,0 +1,16 @@
+---
+# Inventory-wide inputs (group_vars/all.yml): homelab_vm_bridge_name, homelab_vm_network_cidr,
+# kubernetes_pod_cidr, kubernetes_service_cidr.
+host_preflight_expected_distribution: Ubuntu
+host_preflight_expected_distribution_version: "26.04"
+host_preflight_expected_hostname: "{{ inventory_hostname }}"
+host_preflight_min_memory_mb: 7000
+host_preflight_min_available_memory_mb: 5200
+host_preflight_min_storage_free_gb: 80
+host_preflight_kvm_modules:
+  - kvm
+  - kvm_intel
+host_preflight_planned_cidrs:
+  - "{{ homelab_vm_network_cidr }}"
+  - "{{ kubernetes_pod_cidr }}"
+  - "{{ kubernetes_service_cidr }}"

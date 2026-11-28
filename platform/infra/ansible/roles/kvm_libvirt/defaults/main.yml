@@ -1,0 +1,13 @@
+---
+# Inventory-wide input (group_vars/all.yml): homelab_admin_user.
+kvm_libvirt_pool_dir: /var/lib/libvirt/pools/homelab
+kvm_libvirt_packages:
+  - qemu-system-x86
+  - qemu-utils
+  - libvirt-daemon-system
+  - libvirt-clients
+  - virtinst
+  - ovmf
+kvm_libvirt_kernel_modules:
+  - kvm
+  - kvm_intel

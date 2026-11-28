@@ -1,0 +1,257 @@
+---
+# The source network is environment-specific and must come from the gitignored host_vars file.
+- name: Assert the administrative SSH source network is configured
+  ansible.builtin.assert:
+    that:
+      - ssh_firewall_ssh_source_cidr is defined
+      - ssh_firewall_ssh_source_cidr is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$')
+    fail_msg: >-
+      ssh_firewall_ssh_source_cidr is missing or not an IPv4 CIDR. Set it in
+      platform/infra/ansible/inventories/homelab/host_vars/homelab.yml
+      (template: homelab.yml.example) to avoid locking yourself out.
+    quiet: true
+
+- name: Ensure openssh-server and ufw packages are installed
+  ansible.builtin.apt:
+    name:
+      - openssh-server
+      - ufw
+    state: present
+
+- name: Ensure /run/sshd privilege separation directory exists for config validation
+  ansible.builtin.file:
+    path: /run/sshd
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Look up administrative user account entry
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ homelab_admin_user }}"
+
+- name: Check administrative user's authorized_keys file before disabling password auth
+  ansible.builtin.stat:
+    path: "{{ ansible_facts['getent_passwd'][homelab_admin_user][4] }}/.ssh/authorized_keys"
+  register: ssh_firewall_authorized_keys
+  check_mode: false
+
+- name: Prevent SSH lockout by asserting non-empty authorized_keys when disabling passwords
+  ansible.builtin.assert:
+    that:
+      - ssh_firewall_authorized_keys.stat.exists
+      - (ssh_firewall_authorized_keys.stat.size | default(0)) > 0
+    fail_msg: >-
+      Refusing to set PasswordAuthentication=no because authorized_keys for user
+      '{{ homelab_admin_user }}' is missing or empty.
+  when: ssh_firewall_password_authentication == 'no'
+
+# A fresh connection without multiplexing proves that the control node's key works
+# independently of the session Ansible is currently using.
+- name: Verify independent public key login from the control node before hardening
+  ansible.builtin.command:
+    argv: "{{ ssh_firewall_key_login_test_argv }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  check_mode: false
+  when: ssh_firewall_password_authentication == 'no'
+
+- name: Apply SSH daemon hardening with validation and automatic rollback
+  block:
+    - name: Deploy SSH daemon hardening drop-in
+      ansible.builtin.template:
+        src: 10-homelab-hardening.conf.j2
+        dest: "{{ ssh_firewall_dropin_path }}"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+        validate: /usr/sbin/sshd -t -f %s
+      register: ssh_firewall_dropin
+      notify: Validate and reload ssh
+
+    - name: Validate merged sshd configuration including all drop-ins
+      ansible.builtin.command:
+        cmd: /usr/sbin/sshd -t
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Read effective sshd configuration for the administrative user
+      ansible.builtin.command:
+        cmd: "/usr/sbin/sshd -T -C user={{ homelab_admin_user }},host=localhost,addr=127.0.0.1"
+      register: ssh_firewall_effective
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Assert effective sshd configuration matches the hardening policy
+      ansible.builtin.assert:
+        that:
+          - ssh_firewall_expected_lines is subset(ssh_firewall_effective.stdout_lines)
+        fail_msg: >-
+          Effective sshd configuration lacks
+          {{ ssh_firewall_expected_lines | difference(ssh_firewall_effective.stdout_lines) }}.
+          An earlier drop-in or Match block may override {{ ssh_firewall_dropin_path }}.
+      vars:
+        ssh_firewall_expected_lines:
+          - "permitrootlogin {{ ssh_firewall_permit_root_login }}"
+          - "pubkeyauthentication {{ ssh_firewall_pubkey_authentication }}"
+          - "passwordauthentication {{ ssh_firewall_password_authentication }}"
+          - "kbdinteractiveauthentication {{ ssh_firewall_kbd_interactive_authentication }}"
+      when: not ansible_check_mode
+
+  rescue:
+    - name: Restore previous SSH hardening drop-in from backup
+      ansible.builtin.copy:
+        src: "{{ ssh_firewall_dropin.backup_file }}"
+        dest: "{{ ssh_firewall_dropin_path }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      when:
+        - ssh_firewall_dropin is defined
+        - ssh_firewall_dropin is changed
+        - ssh_firewall_dropin.backup_file is defined
+
+    - name: Remove newly created SSH hardening drop-in that has no previous version
+      ansible.builtin.file:
+        path: "{{ ssh_firewall_dropin_path }}"
+        state: absent
+      when:
+        - ssh_firewall_dropin is defined
+        - ssh_firewall_dropin is changed
+        - ssh_firewall_dropin.backup_file is not defined
+
+    - name: Abort after restoring the previous SSH daemon configuration
+      ansible.builtin.fail:
+        msg: >-
+          SSH hardening validation failed; {{ ssh_firewall_dropin_path }} was rolled back.
+          The running sshd was not reloaded. Review the failed task output above.
+
+- name: Reload sshd before changing firewall state
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify public key login still works with the reloaded sshd configuration
+  ansible.builtin.command:
+    argv: "{{ ssh_firewall_key_login_test_argv }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  when:
+    - ssh_firewall_password_authentication == 'no'
+    - not ansible_check_mode
+
+- name: Persist IPv4 packet forwarding for libvirt NAT networking
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    sysctl_file: /etc/sysctl.d/30-homelab-networking.conf
+    state: present
+    reload: true
+  when: ssh_firewall_ipv4_forwarding | bool
+
+# Ubuntu 26.04 uses ssh.socket activation; the listening port is owned by the socket
+# unit, so this role keeps the default port 22 and never sets `Port` in sshd.
+# Allow SSH from the LAN first, so the active administrative session is never cut off
+# while the legacy any-source rule is removed below.
+- name: Allow incoming SSH traffic in UFW BEFORE enabling firewall
+  community.general.ufw:
+    rule: "{{ ssh_firewall_ufw_ssh_rule }}"
+    port: "22"
+    proto: tcp
+    src: "{{ ssh_firewall_ssh_source_cidr }}"
+    comment: "Homelab OpenSSH management (LAN only)"
+  when: ssh_firewall_ufw_enabled | bool
+
+- name: Read current UFW rules to detect legacy SSH rules open to any source
+  ansible.builtin.command:
+    cmd: ufw status verbose
+  register: ssh_firewall_ufw_status
+  changed_when: false
+  check_mode: false
+  when: ssh_firewall_ufw_enabled | bool
+
+# ufw reports an error when deleting a non-existent rule, so each delete is gated on the status.
+# The OpenSSH application profile (ports=22/tcp) is listed as "22/tcp (OpenSSH)".
+- name: Remove legacy UFW OpenSSH application rule that allows SSH from any source
+  community.general.ufw:
+    rule: allow
+    name: OpenSSH
+    delete: true
+  when:
+    - ssh_firewall_ufw_enabled | bool
+    - ssh_firewall_ufw_status.stdout is search('(?m)^22/tcp\s+\(OpenSSH(\s+\(v6\))?\)\s+ALLOW(\s+IN)?\s+Anywhere')
+
+- name: Remove legacy UFW port rule that allows port 22 from any source
+  community.general.ufw:
+    rule: allow
+    port: "22"
+    proto: tcp
+    delete: true
+  when:
+    - ssh_firewall_ufw_enabled | bool
+    - ssh_firewall_ufw_status.stdout is search('(?m)^22/tcp(\s+\(v6\))?\s+ALLOW(\s+IN)?\s+Anywhere')
+
+- name: Verify that no SSH rule open to any source remains in UFW
+  ansible.builtin.command:
+    cmd: ufw status verbose
+  register: ssh_firewall_ufw_status_after
+  changed_when: false
+  check_mode: false
+  failed_when: ssh_firewall_ufw_status_after.stdout is search(ssh_firewall_ufw_open_to_any_regex)
+  when:
+    - ssh_firewall_ufw_enabled | bool
+    - not ansible_check_mode
+
+- name: Allow guest VM DHCP requests on dedicated libvirt bridge interface
+  community.general.ufw:
+    rule: allow
+    direction: in
+    interface: "{{ homelab_vm_bridge_name }}"
+    port: "67"
+    proto: udp
+    comment: "Libvirt dnsmasq DHCP for guest VMs"
+  when: ssh_firewall_ufw_enabled | bool
+
+- name: Allow guest VM DNS queries on dedicated libvirt bridge interface
+  community.general.ufw:
+    rule: allow
+    direction: in
+    interface: "{{ homelab_vm_bridge_name }}"
+    port: "53"
+    proto: any
+    comment: "Libvirt dnsmasq DNS for guest VMs"
+  when: ssh_firewall_ufw_enabled | bool
+
+- name: Allow routed outbound and inter-VM traffic from libvirt NAT subnet
+  community.general.ufw:
+    rule: allow
+    route: true
+    interface_in: "{{ homelab_vm_bridge_name }}"
+    src: "{{ homelab_vm_network_cidr }}"
+    comment: "Libvirt NAT outbound and VM-to-VM routing"
+  when: ssh_firewall_ufw_enabled | bool
+
+- name: Allow routed return traffic back to libvirt NAT subnet
+  community.general.ufw:
+    rule: allow
+    route: true
+    interface_out: "{{ homelab_vm_bridge_name }}"
+    dest: "{{ homelab_vm_network_cidr }}"
+    comment: "Libvirt NAT return traffic"
+  when: ssh_firewall_ufw_enabled | bool
+
+- name: Set UFW default outgoing policy to allow
+  community.general.ufw:
+    default: allow
+    direction: outgoing
+  when: ssh_firewall_ufw_enabled | bool
+
+- name: Set UFW default incoming policy to deny and enable firewall safely
+  community.general.ufw:
+    default: deny
+    direction: incoming
+    state: enabled
+  when: ssh_firewall_ufw_enabled | bool

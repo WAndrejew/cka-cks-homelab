@@ -1,0 +1,5 @@
+---
+# Copy to host_vars/homelab.yml (gitignored) and adjust to your network.
+# Administrative SSH source network: port 22 is opened for this IPv4 range only;
+# IPv6 SSH stays closed by the default-deny policy. A wrong value can lock you out.
+ssh_firewall_ssh_source_cidr: REPLACE_WITH_LAN_CIDR

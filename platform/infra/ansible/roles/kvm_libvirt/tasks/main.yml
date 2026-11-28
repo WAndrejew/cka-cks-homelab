@@ -1,0 +1,161 @@
+---
+- name: Persist KVM kernel modules across reboots
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/kvm.conf
+    content: |
+      # Managed by Ansible (role: kvm_libvirt)
+      {% for mod in kvm_libvirt_kernel_modules %}
+      {{ mod }}
+      {% endfor %}
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Load KVM kernel modules immediately
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ kvm_libvirt_kernel_modules }}"
+
+- name: Install QEMU/KVM, libvirt daemon, client tools, and UEFI firmware
+  ansible.builtin.apt:
+    name: "{{ kvm_libvirt_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# libvirtd uses socket activation on Ubuntu 26.04: libvirtd.socket owns the API endpoint and
+# starts libvirtd.service on demand. Starting the service directly would conflict with that
+# design and make every run report a change. In check mode the packages are only simulated,
+# so the units do not exist yet.
+- name: Ensure libvirtd socket is enabled and listening
+  ansible.builtin.systemd_service:
+    name: libvirtd.socket
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+- name: Ensure libvirtd service is enabled without forcing a start
+  ansible.builtin.systemd_service:
+    name: libvirtd.service
+    enabled: true
+  when: not ansible_check_mode
+
+# In check mode the packages above are not installed, so the libvirt group may not exist yet.
+- name: Look up system groups created by the libvirt and qemu packages
+  ansible.builtin.getent:
+    database: group
+  check_mode: false
+
+- name: Grant administrative user non-root access to libvirt and kvm groups
+  ansible.builtin.user:
+    name: "{{ homelab_admin_user }}"
+    groups:
+      - libvirt
+      - kvm
+    append: true
+  when: >-
+    not ansible_check_mode
+    or ('libvirt' in ansible_facts['getent_group'] and 'kvm' in ansible_facts['getent_group'])
+
+- name: Ensure parent libvirt pools directory exists
+  ansible.builtin.file:
+    path: "{{ kvm_libvirt_pool_dir | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Ensure target libvirt storage pool directory exists with libvirt default permissions
+  ansible.builtin.file:
+    path: "{{ kvm_libvirt_pool_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0711"
+
+# Ubuntu's libvirt-qemu AppArmor abstraction only grants access to the default image paths.
+# The custom pool path must be added through the supported local override so QEMU can open the
+# disks. Per-domain profiles include this abstraction when a domain starts.
+- name: Ensure AppArmor local abstractions directory exists
+  ansible.builtin.file:
+    path: /etc/apparmor.d/local/abstractions
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Allow QEMU access to the homelab storage pool via AppArmor local override
+  ansible.builtin.template:
+    src: libvirt-qemu-local.j2
+    dest: /etc/apparmor.d/local/abstractions/libvirt-qemu
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload AppArmor profiles
+
+- name: Verify /dev/kvm character device permissions and readiness
+  ansible.builtin.stat:
+    path: /dev/kvm
+  register: kvm_libvirt_dev_kvm
+  check_mode: false
+
+- name: Assert /dev/kvm is accessible after loading the KVM modules
+  ansible.builtin.assert:
+    that:
+      - kvm_libvirt_dev_kvm.stat.exists
+      - kvm_libvirt_dev_kvm.stat.ischr | default(false)
+    fail_msg: "/dev/kvm is still unavailable after loading kvm_intel and installing qemu-system-x86."
+  when: not ansible_check_mode
+
+- name: Verify local libvirt daemon API responds via virsh
+  ansible.builtin.command:
+    cmd: virsh --connect qemu:///system version
+  register: kvm_libvirt_virsh_version
+  changed_when: false
+  when: not ansible_check_mode
+
+# The libvirt 'default' NAT network (192.168.122.0/24) is created by the libvirt package and is not
+# part of the repository IaC. ADR-0003 defines only the dedicated virbr-k8s network, so 'default' is removed.
+- name: Read active libvirt networks
+  ansible.builtin.command:
+    cmd: virsh --connect qemu:///system net-list --name
+  register: kvm_libvirt_active_networks
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Read defined libvirt networks
+  ansible.builtin.command:
+    cmd: virsh --connect qemu:///system net-list --all --name
+  register: kvm_libvirt_defined_networks
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Stop the unmanaged libvirt default network
+  ansible.builtin.command:
+    cmd: virsh --connect qemu:///system net-destroy default
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - "'default' in kvm_libvirt_active_networks.stdout_lines"
+
+- name: Undefine the unmanaged libvirt default network so it is not recreated on boot
+  ansible.builtin.command:
+    cmd: virsh --connect qemu:///system net-undefine default
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - "'default' in kvm_libvirt_defined_networks.stdout_lines"
+
+- name: Verify that the unmanaged libvirt default network is gone
+  ansible.builtin.command:
+    cmd: virsh --connect qemu:///system net-list --all --name
+  register: kvm_libvirt_networks_after
+  changed_when: false
+  check_mode: false
+  failed_when: >-
+    kvm_libvirt_networks_after.rc != 0 or
+    'default' in kvm_libvirt_networks_after.stdout_lines
+  when: not ansible_check_mode

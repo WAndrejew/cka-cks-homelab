@@ -1,0 +1,17 @@
+---
+# In check mode the zram-generator package is only simulated, so the generated
+# systemd-zram-setup@zram0.service unit does not exist yet and must not be addressed.
+- name: Reload zram swap unit
+  ansible.builtin.systemd_service:
+    name: systemd-zram-setup@zram0.service
+    daemon_reload: true
+    state: restarted
+  when: not ansible_check_mode
+
+- name: Stop zram swap unit
+  ansible.builtin.systemd_service:
+    name: systemd-zram-setup@zram0.service
+    daemon_reload: true
+    state: stopped
+  failed_when: false
+  when: not ansible_check_mode

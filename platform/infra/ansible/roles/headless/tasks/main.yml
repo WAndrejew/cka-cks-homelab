@@ -1,0 +1,35 @@
+---
+- name: Query current systemd default boot target
+  ansible.builtin.command:
+    cmd: systemctl get-default
+  register: headless_current_target
+  changed_when: false
+  check_mode: false
+
+- name: Set systemd default boot target for headless server operation
+  ansible.builtin.command:
+    cmd: "systemctl set-default {{ headless_default_target }}"
+  when: headless_current_target.stdout | trim != headless_default_target
+  changed_when: true
+
+- name: Gather installed systemd unit facts before adjusting desktop services
+  ansible.builtin.service_facts:
+
+- name: Stop running display managers to reclaim physical RAM without removing packages
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+  loop: "{{ headless_display_manager_units }}"
+  when:
+    - headless_stop_display_manager | bool
+    - headless_default_target == 'multi-user.target'
+    - item in ansible_facts['services']
+    - ansible_facts['services'][item]['state'] == 'running'
+
+- name: Disable non-essential desktop peripheral services when present
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  loop: "{{ headless_optional_disable_units }}"
+  when: item in ansible_facts['services']

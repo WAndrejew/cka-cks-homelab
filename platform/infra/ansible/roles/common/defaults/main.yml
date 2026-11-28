@@ -1,0 +1,20 @@
+---
+common_timezone: Etc/UTC
+common_packages:
+  - ca-certificates
+  - chrony
+  - curl
+  - git
+  - htop
+  - jq
+  - lsof
+  - net-tools
+  - tmux
+  - unzip
+  - vim
+
+# Host-only safety swap via systemd-zram-generator (never enable on Kubernetes guest VMs)
+common_zram_enabled: true
+common_zram_size_mib: 2048
+common_zram_compression: zstd
+common_vm_swappiness: 10

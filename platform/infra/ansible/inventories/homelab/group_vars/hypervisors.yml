@@ -1,0 +1,36 @@
+---
+# Hypervisor-specific configuration for Lenovo Yoga 720-13IKB (Ubuntu 26.04.1 LTS).
+# Only environment-specific values live here; SSH/UFW hardening uses the secure
+# role defaults in roles/ssh_firewall/defaults/main.yml.
+host_preflight_expected_distribution: Ubuntu
+host_preflight_expected_distribution_version: "26.04"
+host_preflight_min_memory_mb: 7000
+host_preflight_min_available_memory_mb: 5200
+host_preflight_min_storage_free_gb: 80
+
+common_timezone: "{{ homelab_timezone }}"
+
+# Storage pool backing directory on the NVMe SSD (must match OpenTofu `pool_path`)
+kvm_libvirt_pool_dir: /var/lib/libvirt/pools/homelab
+
+# Host-only compressed RAM safety swap (strictly disabled inside Kubernetes VMs)
+common_zram_enabled: true
+common_zram_size_mib: 2048
+common_vm_swappiness: 10
+
+# Headless server operation
+headless_default_target: multi-user.target
+headless_stop_display_manager: true
+
+# The administrative SSH source network (`ssh_firewall_ssh_source_cidr`) is environment-specific
+# and not stored in Git. Set it in the gitignored `host_vars/homelab.yml`
+# (template: `host_vars/homelab.yml.example`).
+
+# Laptop lid and sleep inhibition
+power_management_ignore_lid_switch: true
+power_management_mask_sleep_targets: true
+power_management_restart_logind: true
+
+# Keep Wi-Fi power save off. Measured 2026-11-28: inbound RTT fell from
+# about 102 ms (power save on) to about 6 ms (off) with no packet loss.
+power_management_disable_wifi_powersave: true

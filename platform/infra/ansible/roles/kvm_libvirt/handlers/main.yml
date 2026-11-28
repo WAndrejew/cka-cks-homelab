@@ -1,0 +1,6 @@
+---
+- name: Reload AppArmor profiles
+  ansible.builtin.systemd_service:
+    name: apparmor.service
+    state: reloaded
+  when: not ansible_check_mode

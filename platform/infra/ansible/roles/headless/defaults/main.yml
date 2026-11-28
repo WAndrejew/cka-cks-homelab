@@ -1,0 +1,13 @@
+---
+headless_default_target: multi-user.target
+headless_stop_display_manager: true
+headless_display_manager_units:
+  - gdm.service
+  - gdm3.service
+  - lightdm.service
+  - sddm.service
+headless_optional_disable_units:
+  - bluetooth.service
+  - cups.service
+  - cups-browsed.service
+  - ModemManager.service

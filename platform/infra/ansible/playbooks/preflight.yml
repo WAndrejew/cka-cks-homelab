@@ -1,0 +1,12 @@
+---
+# Read-only Integration Gate & Host Readiness Verification Playbook
+# Safe to run prior to any host modifications once SSH connectivity is verified.
+- name: Verify physical hypervisor readiness (read-only preflight)
+  hosts: hypervisors
+  gather_facts: true
+  become: false
+  roles:
+    - role: host_preflight
+      tags:
+        - preflight
+        - always

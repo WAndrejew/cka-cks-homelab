@@ -1,0 +1,19 @@
+---
+# Verification after the foundation roles have run (headless mode, KVM modules loaded).
+# Skipped in check mode because the preceding roles do not change the host there.
+- name: Read MemAvailable from /proc/meminfo after headless configuration
+  ansible.builtin.command:
+    cmd: awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo
+  register: host_preflight_mem_available
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Assert available memory supports the planned VM budget
+  ansible.builtin.assert:
+    that:
+      - (host_preflight_mem_available.stdout | int) >= host_preflight_min_available_memory_mb
+    fail_msg: >-
+      MemAvailable={{ host_preflight_mem_available.stdout }} MiB is below
+      {{ host_preflight_min_available_memory_mb }} MiB after headless configuration.
+      Stop remaining memory consumers or reduce the VM memory budget.
+  when: not ansible_check_mode

@@ -1,0 +1,91 @@
+---
+- name: Ensure thermald is installed for mobile Intel CPU thermal protection
+  ansible.builtin.apt:
+    name: thermald
+    state: present
+  when: power_management_enable_thermald | bool
+
+- name: Ensure thermald service is enabled and running
+  ansible.builtin.systemd_service:
+    name: thermald.service
+    enabled: true
+    state: started
+  when: power_management_enable_thermald | bool
+
+- name: Ensure /etc/systemd/logind.conf.d directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/logind.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: power_management_ignore_lid_switch | bool
+
+- name: Configure logind drop-in to ignore laptop lid switch and idle suspend
+  ansible.builtin.template:
+    src: 10-homelab-headless.conf.j2
+    dest: /etc/systemd/logind.conf.d/10-homelab-headless.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: power_management_ignore_lid_switch | bool
+  notify: Restart systemd-logind
+
+- name: Mask systemd sleep, suspend, and hibernate targets
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    masked: "{{ power_management_mask_sleep_targets | bool }}"
+    daemon_reload: true
+  loop: "{{ power_management_sleep_targets }}"
+
+- name: Ensure iw is installed to read and set Wi-Fi power save
+  ansible.builtin.apt:
+    name: iw
+    state: present
+  when: power_management_disable_wifi_powersave | bool
+
+- name: Disable Wi-Fi power save in NetworkManager configuration
+  ansible.builtin.template:
+    src: zz-homelab-wifi-powersave.conf.j2
+    dest: /etc/NetworkManager/conf.d/zz-homelab-wifi-powersave.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: power_management_disable_wifi_powersave | bool
+  notify: Reload NetworkManager configuration
+
+- name: Remove the Wi-Fi power save drop-in when management is disabled
+  ansible.builtin.file:
+    path: /etc/NetworkManager/conf.d/zz-homelab-wifi-powersave.conf
+    state: absent
+  when: not power_management_disable_wifi_powersave | bool
+  notify: Reload NetworkManager configuration
+
+- name: Detect wireless interfaces
+  ansible.builtin.stat:
+    path: "/sys/class/net/{{ item }}/wireless"
+  loop: "{{ ansible_facts['interfaces'] }}"
+  register: power_management_wireless_ifaces
+  when: power_management_disable_wifi_powersave | bool
+
+- name: Read Wi-Fi power save state
+  ansible.builtin.command:
+    cmd: "iw dev {{ item.item }} get power_save"
+  loop: "{{ power_management_wireless_ifaces.results | default([]) }}"
+  when:
+    - power_management_disable_wifi_powersave | bool
+    - item.stat is defined
+    - item.stat.exists
+  register: power_management_wifi_powersave_state
+  changed_when: false
+  check_mode: false
+
+- name: Disable Wi-Fi power save at runtime without reconnecting
+  ansible.builtin.command:
+    cmd: "iw dev {{ item.item }} set power_save off"
+  loop: "{{ power_management_wifi_powersave_state.results | default([]) }}"
+  when:
+    - not ansible_check_mode
+    - item.stdout is defined
+    - "'Power save: on' in item.stdout"
+  changed_when: true

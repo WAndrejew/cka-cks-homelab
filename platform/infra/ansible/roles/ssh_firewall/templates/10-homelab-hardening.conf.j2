@@ -1,0 +1,13 @@
+# Managed by Ansible (role: ssh_firewall)
+# The listening port is intentionally not set: Ubuntu 26.04 ssh.socket owns it.
+PermitRootLogin {{ ssh_firewall_permit_root_login }}
+PubkeyAuthentication {{ ssh_firewall_pubkey_authentication }}
+PasswordAuthentication {{ ssh_firewall_password_authentication }}
+KbdInteractiveAuthentication {{ ssh_firewall_kbd_interactive_authentication }}
+PermitEmptyPasswords no
+X11Forwarding {{ ssh_firewall_x11_forwarding }}
+# Required for ProxyJump and local kubectl port forwarding from WSL2 workstation
+AllowTcpForwarding {{ ssh_firewall_allow_tcp_forwarding }}
+MaxAuthTries {{ ssh_firewall_max_auth_tries }}
+ClientAliveInterval {{ ssh_firewall_client_alive_interval }}
+ClientAliveCountMax {{ ssh_firewall_client_alive_count_max }}

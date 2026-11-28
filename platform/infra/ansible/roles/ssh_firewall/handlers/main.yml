@@ -1,0 +1,12 @@
+---
+- name: Validate full merged sshd configuration before reload
+  ansible.builtin.command:
+    cmd: /usr/sbin/sshd -t
+  changed_when: false
+  listen: Validate and reload ssh
+
+- name: Reload ssh service without dropping active sessions
+  ansible.builtin.systemd_service:
+    name: ssh.service
+    state: reloaded
+  listen: Validate and reload ssh

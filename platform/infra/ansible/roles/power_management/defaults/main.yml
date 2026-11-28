@@ -1,0 +1,14 @@
+---
+power_management_ignore_lid_switch: true
+power_management_mask_sleep_targets: true
+power_management_restart_logind: true
+power_management_enable_thermald: true
+# Persist NetworkManager wifi.powersave=2 (disable). Ubuntu's
+# default-wifi-powersave-on.conf sets 3 and adds about 100 ms of inbound
+# latency on this Wi-Fi-only host. The drop-in is named so it sorts later.
+power_management_disable_wifi_powersave: true
+power_management_sleep_targets:
+  - sleep.target
+  - suspend.target
+  - hibernate.target
+  - hybrid-sleep.target

@@ -1,0 +1,42 @@
+---
+# Inventory-wide inputs (group_vars/all.yml): homelab_admin_user, homelab_vm_bridge_name,
+# homelab_vm_network_cidr.
+ssh_firewall_permit_root_login: "no"
+ssh_firewall_password_authentication: "no"
+ssh_firewall_kbd_interactive_authentication: "no"
+ssh_firewall_pubkey_authentication: "yes"
+ssh_firewall_x11_forwarding: "no"
+ssh_firewall_allow_tcp_forwarding: "yes"
+ssh_firewall_max_auth_tries: 4
+ssh_firewall_client_alive_interval: 300
+ssh_firewall_client_alive_count_max: 2
+ssh_firewall_dropin_path: /etc/ssh/sshd_config.d/10-homelab-hardening.conf
+ssh_firewall_key_login_test_argv:
+  - ssh
+  - -o
+  - BatchMode=yes
+  - -o
+  - PreferredAuthentications=publickey
+  - -o
+  - PasswordAuthentication=no
+  - -o
+  - KbdInteractiveAuthentication=no
+  - -o
+  - ControlMaster=no
+  - -o
+  - ControlPath=none
+  - -o
+  - ConnectTimeout=10
+  - -p
+  - "{{ hostvars[inventory_hostname]['ansible_port'] | default(22) | string }}"
+  - -l
+  - "{{ homelab_admin_user }}"
+  - "{{ hostvars[inventory_hostname]['ansible_host'] | default(inventory_hostname) }}"
+  - "true"
+
+ssh_firewall_ufw_enabled: true
+ssh_firewall_ufw_ssh_rule: allow
+# Matches `ufw status verbose` lines that open port 22 to any source (IPv4 or IPv6), whether the
+# rule came from the OpenSSH application profile ("22/tcp (OpenSSH)") or a raw port rule ("22/tcp").
+ssh_firewall_ufw_open_to_any_regex: '(?m)^22/tcp.*ALLOW(\s+IN)?\s+Anywhere'
+ssh_firewall_ipv4_forwarding: true

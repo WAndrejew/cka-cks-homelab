@@ -1,0 +1,46 @@
+---
+# Physical Hypervisor Foundation Playbook
+# IMPORTANT: Requires passed Integration Gate and explicit user approval before execution.
+# Always run with `--check --diff` first.
+- name: Configure Ubuntu 26.04.1 physical hypervisor foundation
+  hosts: hypervisors
+  gather_facts: true
+  become: true
+  pre_tasks:
+    - name: Run mandatory read-only prerequisite checks before applying changes
+      ansible.builtin.import_role:
+        name: host_preflight
+      tags:
+        - preflight
+        - always
+
+  roles:
+    - role: common
+      tags:
+        - common
+    - role: headless
+      tags:
+        - headless
+    - role: power_management
+      tags:
+        - power
+        - power_management
+    - role: ssh_firewall
+      tags:
+        - security
+        - ssh
+        - firewall
+    - role: kvm_libvirt
+      tags:
+        - kvm
+        - libvirt
+        - virtualization
+
+  post_tasks:
+    - name: Verify host state after foundation roles
+      ansible.builtin.import_role:
+        name: host_preflight
+        tasks_from: post_foundation.yml
+      tags:
+        - preflight
+        - always

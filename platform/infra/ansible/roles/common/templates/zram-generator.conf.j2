@@ -1,0 +1,7 @@
+# Managed by Ansible (role: common)
+# Host-only emergency compressed RAM swap buffer for 7.5 GiB KVM hypervisor.
+[zram0]
+zram-size = {{ common_zram_size_mib }}
+compression-algorithm = {{ common_zram_compression }}
+swap-priority = 100
+fs-type = swap

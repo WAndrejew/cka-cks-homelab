@@ -1,0 +1,57 @@
+---
+- name: Configure system timezone
+  community.general.timezone:
+    name: "{{ common_timezone }}"
+
+- name: Install baseline administration and diagnostic packages
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure chrony time synchronization service is enabled and started
+  ansible.builtin.systemd_service:
+    name: chrony.service
+    enabled: true
+    state: started
+
+- name: Ensure 127.0.1.1 entry in /etc/hosts matches inventory hostname
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s+'
+    line: "127.0.1.1 {{ inventory_hostname }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install systemd-zram-generator for hypervisor OOM safety buffer
+  ansible.builtin.apt:
+    name: systemd-zram-generator
+    state: present
+  when: common_zram_enabled | bool
+
+- name: Configure /etc/systemd/zram-generator.conf on physical hypervisor
+  ansible.builtin.template:
+    src: zram-generator.conf.j2
+    dest: /etc/systemd/zram-generator.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: common_zram_enabled | bool
+  notify: Reload zram swap unit
+
+- name: Remove /etc/systemd/zram-generator.conf when zram is disabled
+  ansible.builtin.file:
+    path: /etc/systemd/zram-generator.conf
+    state: absent
+  when: not (common_zram_enabled | bool)
+  notify: Stop zram swap unit
+
+- name: Configure conservative vm.swappiness on hypervisor
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ common_vm_swappiness | string }}"
+    sysctl_file: /etc/sysctl.d/20-homelab-memory.conf
+    state: present
+    reload: true

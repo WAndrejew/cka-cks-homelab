@@ -1,0 +1,157 @@
+---
+# Preconditions: fail early on guests that do not match the ADR-0004 baseline.
+- name: Assert swap is disabled on the Kubernetes node
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['swaptotal_mb'] | int == 0
+    fail_msg: >-
+      Swap is active on {{ inventory_hostname }}.
+      Kubernetes requires swap to be disabled (swapoff, remove swap entries).
+
+- name: Check cgroup v2 unified hierarchy
+  ansible.builtin.stat:
+    path: /sys/fs/cgroup/cgroup.controllers
+  register: k8s_node_prereq_cgroup_v2
+
+- name: Assert cgroup v2 is active
+  ansible.builtin.assert:
+    that:
+      - k8s_node_prereq_cgroup_v2.stat.exists
+    fail_msg: "cgroup v2 is required for SystemdCgroup = true on Ubuntu 26.04."
+
+# Kernel modules and sysctls required by the container runtime and kube-proxy/CNI.
+- name: Persist Kubernetes kernel modules across reboots
+  ansible.builtin.copy:
+    dest: "{{ k8s_node_prereq_modules_file }}"
+    content: |
+      # Managed by Ansible (role: k8s_node_prereq)
+      {% for mod in k8s_node_prereq_kernel_modules %}
+      {{ mod }}
+      {% endfor %}
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Load Kubernetes kernel modules immediately
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ k8s_node_prereq_kernel_modules }}"
+
+- name: Persist Kubernetes sysctl settings
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: "{{ k8s_node_prereq_sysctl_file }}"
+    sysctl_set: true
+    state: present
+    reload: true
+  loop: "{{ k8s_node_prereq_sysctl_settings | dict2items }}"
+
+# Kubernetes apt repository (pkgs.k8s.io). The signing key is stored as ASCII-armored file.
+- name: Ensure apt keyring directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install Kubernetes apt signing key
+  ansible.builtin.get_url:
+    url: "{{ k8s_node_prereq_apt_key_url }}"
+    dest: "{{ k8s_node_prereq_apt_keyring }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Configure Kubernetes apt repository
+  ansible.builtin.deb822_repository:
+    name: kubernetes
+    types: deb
+    uris: "{{ k8s_node_prereq_apt_repo_uri }}"
+    suites: "/"
+    signed_by: "{{ k8s_node_prereq_apt_keyring }}"
+    state: present
+  notify: Update apt cache
+
+# Handlers run at the end of the play; flush them so the new repository is indexed before installing.
+- name: Flush handlers to refresh apt cache after repository change
+  ansible.builtin.meta: flush_handlers
+
+- name: Install containerd container runtime
+  ansible.builtin.apt:
+    name: "containerd={{ k8s_node_prereq_containerd_version }}"
+    state: present
+  notify: Restart containerd
+
+- name: Read containerd default configuration
+  ansible.builtin.command:
+    cmd: containerd config default
+  register: k8s_node_prereq_containerd_default
+  changed_when: false
+
+# The containerd package does not create /etc/containerd on Ubuntu 26.04.
+- name: Ensure containerd configuration directory exists
+  ansible.builtin.file:
+    path: /etc/containerd
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# containerd defaults to cgroupfs; kubelet on cgroup v2 must use systemd (ADR-0004).
+- name: Configure containerd to use systemd cgroup driver
+  ansible.builtin.copy:
+    dest: /etc/containerd/config.toml
+    content: |
+      {{ k8s_node_prereq_containerd_default.stdout
+         | regex_replace('SystemdCgroup = false', 'SystemdCgroup = true') }}
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart containerd
+  when: not ansible_check_mode
+
+- name: Verify containerd config enables systemd cgroup driver
+  ansible.builtin.command:
+    cmd: grep -c "SystemdCgroup = true" /etc/containerd/config.toml
+  register: k8s_node_prereq_systemd_cgroup
+  changed_when: false
+  failed_when: k8s_node_prereq_systemd_cgroup.stdout | int < 1
+  when: not ansible_check_mode
+
+- name: Ensure containerd is enabled and running
+  ansible.builtin.systemd_service:
+    name: containerd.service
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+# In check mode the pkgs.k8s.io repository and key are not written, so the pinned packages are not resolvable.
+- name: Install kubelet, kubeadm and kubectl at the pinned revision
+  ansible.builtin.apt:
+    name:
+      - "kubelet={{ k8s_node_prereq_package_version }}"
+      - "kubeadm={{ k8s_node_prereq_package_version }}"
+      - "kubectl={{ k8s_node_prereq_package_version }}"
+    state: present
+    allow_downgrade: false
+  when: not ansible_check_mode
+
+- name: Hold Kubernetes packages to prevent unplanned upgrades
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop:
+    - kubelet
+    - kubeadm
+    - kubectl
+  when: not ansible_check_mode
+
+# kubelet stays enabled but is not started here; it restarts until kubeadm init/join provides its config.
+- name: Enable kubelet service without starting it before cluster bootstrap
+  ansible.builtin.systemd_service:
+    name: kubelet.service
+    enabled: true
+  when: not ansible_check_mode

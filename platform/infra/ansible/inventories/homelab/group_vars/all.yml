@@ -1,0 +1,16 @@
+---
+# Global defaults shared across inventory groups (no secrets stored here)
+homelab_admin_user: wand
+homelab_timezone: Europe/Berlin
+
+# Planned network parameters (pending Integration Gate collision checks)
+# Must match OpenTofu `network_bridge_name` and `network_cidr` in platform/infra/tofu/envs/homelab.
+homelab_vm_bridge_name: virbr-k8s
+homelab_vm_network_cidr: 10.20.0.0/24
+homelab_vm_network_gateway: 10.20.0.1
+homelab_vm_dns_domain: homelab.internal
+
+# Target Kubernetes certification version candidate (Linux Foundation CKA/CKS Nov 2026)
+kubernetes_minor_version: "1.37"
+kubernetes_pod_cidr: 10.244.0.0/16
+kubernetes_service_cidr: 10.96.0.0/12

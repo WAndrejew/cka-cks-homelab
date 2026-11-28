@@ -1,0 +1,6 @@
+# Managed by Ansible (role: power_management)
+# Loaded after Ubuntu's default-wifi-powersave-on.conf (lexicographic order).
+# 2 = NM_SETTING_WIRELESS_POWERSAVE_DISABLE. Applied on the next connection
+# activation; the role also sets the runtime state so SSH is not bounced.
+[connection]
+wifi.powersave=2

@@ -1,0 +1,111 @@
+---
+# Read-only prerequisites that must hold BEFORE any host change.
+# Conditions that the foundation roles establish themselves (/dev/kvm, headless memory)
+# are verified afterwards in post_foundation.yml.
+- name: Verify target operating system is Ubuntu 26.04 LTS
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == host_preflight_expected_distribution
+      - ansible_facts['distribution_version'] is match('^' ~ host_preflight_expected_distribution_version)
+      - ansible_facts['architecture'] == 'x86_64'
+    fail_msg: >-
+      Expected {{ host_preflight_expected_distribution }} {{ host_preflight_expected_distribution_version }} x86_64,
+      found {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+      ({{ ansible_facts['architecture'] }}).
+
+- name: Assert installer-assigned hostname matches the inventory hostname
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['hostname'] == host_preflight_expected_hostname
+    fail_msg: >-
+      Host reports hostname '{{ ansible_facts['hostname'] }}', expected '{{ host_preflight_expected_hostname }}'.
+      This repository does not rename hosts; align the inventory or the installed hostname manually.
+
+- name: Check CPU virtualization flags (Intel VT-x / AMD-V) in /proc/cpuinfo
+  ansible.builtin.command:
+    cmd: grep -Eq '(vmx|svm)' /proc/cpuinfo
+  register: host_preflight_cpu_virt
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Assert hardware virtualization (VT-x / AMD-V) is enabled in BIOS/UEFI
+  ansible.builtin.assert:
+    that:
+      - host_preflight_cpu_virt.rc == 0
+    fail_msg: >-
+      CPU virtualization flag (vmx/svm) is missing in /proc/cpuinfo.
+      Enable Intel Virtual Technology (VT-x) in the Lenovo Yoga 720 UEFI BIOS before proceeding.
+
+- name: Check that the KVM kernel modules are available for the running kernel
+  ansible.builtin.command:
+    cmd: "modinfo --field=filename {{ item }}"
+  loop: "{{ host_preflight_kvm_modules }}"
+  register: host_preflight_kvm_modinfo
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Assert KVM kernel modules can be loaded by the kvm_libvirt role
+  ansible.builtin.assert:
+    that:
+      - host_preflight_kvm_modinfo.results | rejectattr('rc', 'equalto', 0) | list | length == 0
+    fail_msg: >-
+      KVM kernel modules {{ host_preflight_kvm_modules | join(', ') }} are not available for kernel
+      {{ ansible_facts['kernel'] }}. Install the matching linux-modules package before proceeding.
+
+- name: Check cgroup v2 unified hierarchy mount
+  ansible.builtin.stat:
+    path: /sys/fs/cgroup/cgroup.controllers
+  register: host_preflight_cgroup2
+  check_mode: false
+
+- name: Assert cgroup v2 unified hierarchy is active
+  ansible.builtin.assert:
+    that:
+      - host_preflight_cgroup2.stat.exists
+    fail_msg: "Unified cgroup v2 (/sys/fs/cgroup/cgroup.controllers) is required for Ubuntu 26.04 / containerd."
+
+- name: Assert installed physical memory meets the minimum threshold
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['memtotal_mb'] >= host_preflight_min_memory_mb
+    fail_msg: >-
+      Insufficient physical memory: {{ ansible_facts['memtotal_mb'] }} MiB installed,
+      at least {{ host_preflight_min_memory_mb }} MiB required.
+
+- name: Determine free disk space on the filesystem backing the libvirt pool
+  ansible.builtin.command:
+    cmd: df -BG --output=avail /var/lib
+  register: host_preflight_df_var_lib
+  changed_when: false
+  check_mode: false
+
+- name: Parse available GiB on /var/lib filesystem
+  ansible.builtin.set_fact:
+    host_preflight_free_gb: "{{ (host_preflight_df_var_lib.stdout_lines[-1] | trim | regex_replace('G$', '')) | int }}"
+
+- name: Assert sufficient free NVMe storage capacity for libvirt images
+  ansible.builtin.assert:
+    that:
+      - (host_preflight_free_gb | int) >= host_preflight_min_storage_free_gb
+    fail_msg: >-
+      Insufficient free disk space on /var/lib: {{ host_preflight_free_gb }} GiB available,
+      at least {{ host_preflight_min_storage_free_gb }} GiB required. Confirm full-SSD Ubuntu layout.
+
+- name: Detect IPv4 overlaps between planned CIDRs and existing host routes or addresses
+  ansible.builtin.script:
+    cmd: >-
+      check_cidr_overlap.py --exclude-dev {{ homelab_vm_bridge_name }}
+      {{ host_preflight_planned_cidrs | join(' ') }}
+    executable: python3
+  register: host_preflight_cidr_overlap
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Assert planned VM, pod and service CIDRs do not overlap existing networks
+  ansible.builtin.assert:
+    that:
+      - host_preflight_cidr_overlap.rc == 0
+    fail_msg: "{{ host_preflight_cidr_overlap.stdout_lines + host_preflight_cidr_overlap.stderr_lines }}"

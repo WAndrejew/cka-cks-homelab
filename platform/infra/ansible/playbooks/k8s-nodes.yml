@@ -1,0 +1,14 @@
+---
+# Kubernetes node prerequisites for the homelab VMs (Phase 3, ADR-0004).
+# Prepares containerd, kernel modules, sysctls and the pinned kubelet/kubeadm/kubectl packages.
+# Does NOT run kubeadm init or join: cluster lifecycle stays a manual practice workflow.
+# Requires an explicit user approval before execution. Run with --check --diff first.
+- name: Prepare Kubernetes node prerequisites
+  hosts: k8s_cluster
+  gather_facts: true
+  become: true
+  roles:
+    - role: k8s_node_prereq
+      tags:
+        - k8s
+        - prereq
