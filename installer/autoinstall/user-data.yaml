@@ -1,0 +1,46 @@
+#cloud-config
+# Ubuntu 26.04.1 LTS autoinstall profile for the physical hypervisor `homelab`.
+#
+# Scope: the installer only creates a minimal, SSH-reachable base system.
+# Everything else (packages, hardening, KVM/libvirt, zram, UFW) is applied by Ansible.
+#
+# Placeholders that MUST be replaced locally before use (never commit real values):
+#   - identity.password  : SHA-512 crypt hash, generate with `openssl passwd -6`
+#   - ssh.authorized-keys: public key of the WSL2 workstation (public key only)
+#
+# WARNING: `storage.layout.name: direct` wipes the selected disk. The `match` rule
+# selects the largest disk; verify on the target hardware before booting the installer.
+autoinstall:
+  version: 1
+
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+    variant: altgr-intl
+  timezone: Europe/Berlin
+
+  # Must equal the inventory name; host_preflight asserts ansible_hostname.
+  identity:
+    hostname: homelab
+    username: wand
+    realname: "Homelab Administrator"
+    # Required by the installer. Ansible `become` (sudo -K) needs this password.
+    password: "REPLACE_WITH_SHA512_CRYPT_HASH"
+
+  ssh:
+    install-server: true
+    # Key login only. The ssh_firewall role also disables password authentication.
+    allow-pw: false
+    authorized-keys:
+      - "ssh-ed25519 REPLACE_WITH_WORKSTATION_PUBLIC_KEY wand@workstation"
+
+  storage:
+    layout:
+      name: direct
+      match:
+        size: largest
+
+  updates: security
+
+  # Keep the base image minimal; Ansible installs the remaining packages.
+  packages: []
