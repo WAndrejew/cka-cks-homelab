@@ -32,6 +32,7 @@ Desktop.ini
 known_hosts
 kubeconfig
 *.kubeconfig
+.kube/
 admin.conf
 .vault_pass
 *vault_pass*
