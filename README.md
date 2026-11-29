@@ -2,9 +2,9 @@
 
 Reproducible local Kubernetes homelab engineered with **KVM/libvirt**, **OpenTofu**, **Cloud-Init**, **Ansible**, and **`kubeadm`** on a single Ubuntu 26.04.1 LTS host, designed specifically for **Certified Kubernetes Administrator (CKA)** and **Certified Kubernetes Security Specialist (CKS)** practice.
 
-> **Current Status (2026-11-28): Phases 1–2 applied, Phase 3 node prerequisites applied**
+> **Current Status (2026-11-29): Phases 1–3 applied, cluster bootstrap still manual**
 >
-> The physical hypervisor (`homelab`, Lenovo Yoga 720-13IKB, Ubuntu 26.04.1 LTS) hosts two KVM guests, `k8s-cp-01` and `k8s-wk-01`. Both have containerd, `kubelet`, `kubeadm` and `kubectl` `1.37.3` installed and held. `kubeadm init` and `join` have **not** been run yet; they are the next manual exercise. See [`docs/roadmap.md`](docs/roadmap.md) for the verified state of each phase.
+> The physical hypervisor (`homelab`, Lenovo Yoga 720-13IKB, Ubuntu 26.04.1 LTS) hosts two KVM guests, `k8s-cp-01` and `k8s-wk-01`. Both have containerd, `kubelet`, `kubeadm` and `kubectl` `1.37.3` installed and held. Guest SSH is key-only, and forwarding from the guest network into the home LAN is dropped. `kubeadm init` and `join` have **not** been run. Verified facts are in [`docs/inventory.md`](docs/inventory.md); the phase checklist is [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Purpose
 
@@ -28,7 +28,7 @@ It is not a production platform. It also does not contain solutions to exam task
 +------------------------------------------+         SSH / qemu+sshcmd://
 | Management Workstation (Windows + WSL2)  | -----------------------------------> +------------------------------------------+
 | - Git, OpenTofu, Ansible, Linter Suite   |                                      | Physical Host: homelab (Ubuntu 26.04.1)  |
-| - ProxyJump / SSH Port Forwarding        |                                      | - Headless multi-user.target + zram      |
+| - OpenSSH client config, ProxyJump       |                                      | - Headless multi-user.target + zram      |
 +------------------------------------------+                                      | - UFW + Hardened OpenSSH + Power Policy  |
                                                                                   | - KVM / QEMU / libvirtd                  |
                                                                                   |   +------------------------------------+ |
@@ -52,7 +52,7 @@ It is not a production platform. It also does not contain solutions to exam task
 │   ├── context.md          # Project scope, constraints, and certification boundaries
 │   ├── setup.md            # Clone-to-lab path for a new operator
 │   ├── deployment.md       # Integration Gate and step-by-step operational workflow
-│   ├── inventory.md        # Historical verified hardware vs. pending post-install assumptions
+│   ├── inventory.md        # Verified hardware, hypervisor, and guest facts
 │   ├── recovery.md         # Rollback, lockout recovery, VM snapshot, and reset runbooks
 │   └── roadmap.md          # Phased implementation roadmap and readiness gates
 ├── lab.env.example         # Site file an operator copies and edits
@@ -101,6 +101,37 @@ The same path runs from a container that already contains the toolchain. Copy `l
 
 Details of each phase: [`docs/deployment.md`](docs/deployment.md).
 
+## Workstation SSH
+
+`./scripts/lab.sh` writes the OpenSSH client config on the workstation. The setup container runs the same script and uses the mounted `~/.ssh`. Nothing in this step changes `sshd` on the workstation.
+
+On each run the script does three things:
+
+1. Create `~/.ssh/id_ed25519` when that public key is missing. `SSH_IDENTITY_FILE` in `lab.env` overrides the path. Set it before the first render.
+2. Write `~/.ssh/config.d/lab.conf` with mode `0600`.
+3. Add `Include config.d/*.conf` to `~/.ssh/config` when that line is absent.
+
+`HYPERVISOR_HOSTNAME` is the SSH alias. The guest `Host` pattern is the first three octets of `VM_NETWORK_CIDR` (default `10.20.0.*`):
+
+```sshconfig
+Host <ssh_alias>
+    HostName <HOST_IP>
+    User <ADMIN_USERNAME>
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+    ServerAliveInterval 30
+
+Host 10.20.0.*
+    User <ADMIN_USERNAME>
+    ProxyJump <ssh_alias>
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+```
+
+After that include is present, `ssh <ssh_alias>` reaches the hypervisor and `ssh <ADMIN_USERNAME>@10.20.0.11` reaches a guest through `ProxyJump`. `ssh -J <ssh_alias> <ADMIN_USERNAME>@10.20.0.11` is the same path without the drop-in. OpenTofu uses `qemu+sshcmd://` and this client config.
+
+After a reinstall, compare the console fingerprint (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) with the key SSH offers before accepting it. Remove a stale entry with `ssh-keygen -R <HOST_IP>`. The full check is in [`docs/deployment.md`](docs/deployment.md), section 1.3.
+
 ## Quick Offline Validation (WSL2 / Linux)
 
 Work from a WSL2 ext4 working copy (see [ADR-0005](docs/adr/0005-wsl2-native-working-copy-and-pinned-toolchain.md)) and install the pinned toolchain first:
@@ -119,7 +150,7 @@ Follow [Install](#install), then [`docs/setup.md`](docs/setup.md). [`docs/deploy
 
 **Prerequisites**
 - A Linux host with Intel VT-x enabled in the UEFI/BIOS (`/dev/kvm` present), Ubuntu 26.04, and at least 80 GiB free under `/var/lib`.
-- A management workstation with Linux or WSL2 (Ubuntu), working copy on a native filesystem. `./scripts/lab.sh` creates an SSH key when `~/.ssh/id_ed25519` is missing and writes the SSH client config.
+- A management workstation with Linux or WSL2 (Ubuntu) and the working copy on a native filesystem. [Workstation SSH](#workstation-ssh) is written by `./scripts/lab.sh`.
 - `bash scripts/install-dev-toolchain.sh` once, then `source ~/.venvs/homelab/bin/activate` in each shell so `tofu` and `ansible-playbook` are on `PATH`.
 
 ## Security
