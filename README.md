@@ -24,21 +24,25 @@ It is not a production platform. It also does not contain solutions to exam task
 
 ## Control Plane & Execution Model
 
-```text
-+------------------------------------------+         SSH / qemu+sshcmd://
-| Management Workstation (Windows + WSL2)  | -----------------------------------> +------------------------------------------+
-| - Git, OpenTofu, Ansible, Linter Suite   |                                      | Physical Host: homelab (Ubuntu 26.04.1)  |
-| - OpenSSH client config, ProxyJump       |                                      | - Headless multi-user.target + zram      |
-+------------------------------------------+                                      | - UFW + Hardened OpenSSH + Power Policy  |
-                                                                                  | - KVM / QEMU / libvirtd                  |
-                                                                                  |   +------------------------------------+ |
-                                                                                  |   | Libvirt NAT: virbr-k8s             | |
-                                                                                  |   | Subnet: 10.20.0.0/24               | |
-                                                                                  |   | - k8s-cp-01 (10.20.0.11, 2.5 GiB)  | |
-                                                                                  |   | - k8s-wk-01 (10.20.0.21, 2.5 GiB)  | |
-                                                                                  |   | - [optional k8s-wk-02 w/ rebudget] | |
-                                                                                  |   +------------------------------------+ |
-                                                                                  +------------------------------------------+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 12, "rankSpacing": 22, "padding": 4}}}%%
+flowchart TB
+  workstation["Management workstation · Windows + WSL2<br/>Git, OpenTofu, Ansible, linter suite · OpenSSH ProxyJump"]
+  workstation -->|"SSH / qemu+sshcmd://"| host
+
+  subgraph host ["Physical host: homelab · Ubuntu 26.04.1"]
+    direction TB
+    hostBase["Headless multi-user.target, zram, UFW, hardened OpenSSH, KVM/QEMU/libvirtd"]
+    subgraph nat ["Libvirt NAT virbr-k8s · 10.20.0.0/24"]
+      direction LR
+      cp["k8s-cp-01<br/>10.20.0.11 · 2.5 GiB"]
+      wk["k8s-wk-01<br/>10.20.0.21 · 2.5 GiB"]
+      wkOpt["k8s-wk-02 optional<br/>rebudget RAM"]
+    end
+  end
+
+  classDef optional stroke-dasharray: 5 5
+  class wkOpt optional
 ```
 
 ## Repository Structure
