@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Read lab.env and install the lab, or stop with the USB step when the hypervisor is down.
+# Secret env files (never committed) supply ADMIN_PASSWORD:
+#   lab.secrets.env, secrets/*.env, and every file in ${HOMELAB_SECRET_DIR}.
 # Usage: ./scripts/lab.sh [render]
 #   render  write generated config only
 #   (none)  render, then preflight and apply after confirmation
+# HOMELAB_ASSUME_YES=1 skips the confirmation prompts (used by scripts/lab-container.sh).
 
 set -euo pipefail
 
@@ -30,11 +33,81 @@ json_get() {
     python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))[sys.argv[2]])' "$JSON_FILE" "$1"
 }
 
+assume_yes() {
+    case "${HOMELAB_ASSUME_YES:-}" in
+        1 | true | TRUE | yes | YES) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 confirm() {
     local answer
+    if assume_yes; then
+        printf '%s [y/N] y\n' "$1"
+        return 0
+    fi
     [[ -r /dev/tty ]] || die "a terminal is required to approve this step"
     read -r -p "$1 [y/N] " answer </dev/tty
     [[ "${answer}" == "y" || "${answer}" == "Y" ]]
+}
+
+# KEY=value only. The file is data, not a shell script.
+load_env_file() {
+    local file="$1" line key value
+    [[ -f "${file}" ]] || return 0
+    while IFS= read -r line || [[ -n "${line}" ]]; do
+        line="${line%$'\r'}"
+        [[ -z "${line}" || "${line}" =~ ^[[:space:]]*# ]] && continue
+        [[ "${line}" =~ ^[[:space:]]*([A-Z][A-Z0-9_]*)=(.*)$ ]] || die "invalid line in ${file}"
+        key="${BASH_REMATCH[1]}"
+        value="${BASH_REMATCH[2]}"
+        if [[ "${value}" =~ ^\"(.*)\"$ || "${value}" =~ ^\'(.*)\'$ ]]; then
+            value="${BASH_REMATCH[1]}"
+        fi
+        [[ -n "${value}" ]] || continue
+        export "${key}=${value}"
+    done <"${file}"
+}
+
+load_secret_envs() {
+    local file
+    load_env_file "${REPO_ROOT}/lab.secrets.env"
+    for file in "${REPO_ROOT}"/secrets/*.env; do
+        [[ -f "${file}" ]] || continue
+        load_env_file "${file}"
+    done
+    if [[ -n "${HOMELAB_SECRET_DIR:-}" ]]; then
+        [[ -d "${HOMELAB_SECRET_DIR}" ]] || die "HOMELAB_SECRET_DIR is not a directory: ${HOMELAB_SECRET_DIR}"
+        for file in "${HOMELAB_SECRET_DIR}"/*.env; do
+            [[ -f "${file}" ]] || continue
+            load_env_file "${file}"
+        done
+    fi
+}
+
+BECOME_PW_FILE=""
+cleanup() {
+    if [[ -n "${BECOME_PW_FILE}" ]]; then
+        rm -f "${BECOME_PW_FILE}"
+        BECOME_PW_FILE=""
+    fi
+}
+trap cleanup EXIT
+
+run_playbook() {
+    local playbook="$1"
+    local -a args=(--diff)
+    cleanup
+    if [[ -n "${ADMIN_PASSWORD:-}" ]]; then
+        BECOME_PW_FILE="$(mktemp)"
+        chmod 600 "${BECOME_PW_FILE}"
+        printf '%s\n' "${ADMIN_PASSWORD}" >"${BECOME_PW_FILE}"
+        args+=(--become-password-file "${BECOME_PW_FILE}")
+    else
+        args+=(--ask-become-pass)
+    fi
+    ansible-playbook "${playbook}" "${args[@]}"
+    cleanup
 }
 
 ensure_identity() {
@@ -84,9 +157,13 @@ user_data_current() {
 
 write_user_data() {
     local password hash
-    [[ -r /dev/tty ]] || die "a terminal is required to set the administrator password"
-    read -r -s -p "Administrator password (used by the installer and by sudo): " password </dev/tty
-    printf '\n' >/dev/tty
+    if [[ -n "${ADMIN_PASSWORD:-}" ]]; then
+        password="${ADMIN_PASSWORD}"
+    else
+        [[ -r /dev/tty ]] || die "a terminal is required to set the administrator password, or set ADMIN_PASSWORD in lab.secrets.env"
+        read -r -s -p "Administrator password (used by the installer and by sudo): " password </dev/tty
+        printf '\n' >/dev/tty
+    fi
     [[ -n "${password}" ]] || die "password must not be empty"
     hash="$(printf '%s\n' "${password}" | openssl passwd -6 -stdin)"
     password=""
@@ -146,10 +223,15 @@ require_tool() {
     command -v "$1" >/dev/null 2>&1 || die "$1 is missing. Run: bash scripts/install-dev-toolchain.sh"
 }
 
+load_secret_envs
 render_config
 
 if [[ "${MODE}" == "render" ]]; then
     exit 0
+fi
+
+if assume_yes && [[ -z "${ADMIN_PASSWORD:-}" ]]; then
+    die "HOMELAB_ASSUME_YES is set but ADMIN_PASSWORD is empty. Add it to lab.secrets.env or secrets/*.env."
 fi
 
 ALIAS="$(json_get ssh_alias)"
@@ -166,7 +248,7 @@ if ! confirm "Apply the hypervisor foundation with Ansible"; then
     printf 'Stopped before Ansible.\n'
     exit 0
 fi
-ansible-playbook "${REPO_ROOT}/platform/infra/ansible/playbooks/host-foundation.yml" --diff --ask-become-pass
+run_playbook "${REPO_ROOT}/platform/infra/ansible/playbooks/host-foundation.yml"
 
 if ! confirm "Fetch the cloud image and apply OpenTofu"; then
     printf 'Stopped before OpenTofu.\n'
@@ -181,7 +263,7 @@ if ! confirm "Apply Kubernetes node packages with Ansible"; then
     printf 'Stopped before node packages.\n'
     exit 0
 fi
-ansible-playbook "${REPO_ROOT}/platform/infra/ansible/playbooks/k8s-nodes.yml" --diff --ask-become-pass
+run_playbook "${REPO_ROOT}/platform/infra/ansible/playbooks/k8s-nodes.yml"
 
 USER_NAME="$(json_get admin_username)"
 CP_IP="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["control_plane"]["ipv4"])' "${JSON_FILE}")"

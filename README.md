@@ -50,11 +50,14 @@ It is not a production platform. It also does not contain solutions to exam task
 │   ├── adr/                # Architecture Decision Records
 │   ├── architecture.md     # Layered target architecture and resource/network design
 │   ├── context.md          # Project scope, constraints, and certification boundaries
+│   ├── setup.md            # Clone-to-lab path for a new operator
 │   ├── deployment.md       # Integration Gate and step-by-step operational workflow
 │   ├── inventory.md        # Historical verified hardware vs. pending post-install assumptions
 │   ├── recovery.md         # Rollback, lockout recovery, VM snapshot, and reset runbooks
 │   └── roadmap.md          # Phased implementation roadmap and readiness gates
-├── lab.env.example         # The only file an operator copies and edits
+├── lab.env.example         # Site file an operator copies and edits
+├── lab.secrets.env.example # Password file an operator copies; never commit the copy
+├── container/setup/        # Setup-runner image (toolchain only, no site data)
 ├── installer/autoinstall/  # Ubuntu autoinstall profile; scripts/lab.sh renders user-data.yaml
 ├── platform/infra/         # Infrastructure as Code
 │   ├── ansible/            # Host foundation, preflight and Kubernetes node configuration management
@@ -69,25 +72,32 @@ It is not a production platform. It also does not contain solutions to exam task
 
 ## Key Documentation
 
-1. [Project Context & Boundaries](docs/context.md)
-2. [Hardware & System Inventory](docs/inventory.md)
-3. [System & Network Architecture](docs/architecture.md)
-4. [Implementation Roadmap](docs/roadmap.md)
-5. [Architecture Decision Records (ADRs)](docs/adr/README.md)
-6. [Deployment & Integration Gate Runbook](docs/deployment.md)
-7. [Recovery & Reset Runbook](docs/recovery.md)
+1. [Repository Setup](docs/setup.md)
+2. [Project Context & Boundaries](docs/context.md)
+3. [Hardware & System Inventory](docs/inventory.md)
+4. [System & Network Architecture](docs/architecture.md)
+5. [Implementation Roadmap](docs/roadmap.md)
+6. [Architecture Decision Records (ADRs)](docs/adr/README.md)
+7. [Deployment & Integration Gate Runbook](docs/deployment.md)
+8. [Recovery & Reset Runbook](docs/recovery.md)
 
 ## Install
 
-Copy three values and run one script. It renders every other local file, writes `~/.ssh/config.d/lab.conf`, and stops with the USB step when the hypervisor is not reachable yet. Run it again after the machine boots.
+Install the toolchain once, activate it in every new shell, copy three values, and run one script. The full clone-to-lab path, including a second run against an existing host, is [`docs/setup.md`](docs/setup.md).
 
 ```bash
+sudo apt-get install -y python3.12-venv
+bash scripts/install-dev-toolchain.sh
+source ~/.venvs/homelab/bin/activate
+export PATH="${HOME}/.local/bin:${PATH}"
 cp lab.env.example lab.env
 # set ADMIN_USERNAME, HYPERVISOR_HOSTNAME and HOST_IP
 ./scripts/lab.sh
 ```
 
-`HYPERVISOR_HOSTNAME` must be free on the LAN (DHCP and `~/.ssh/config`). Internal addresses default to `10.20.0.0/24` (control plane `.11`, workers from `.21`), pod `10.244.0.0/16` and service `10.96.0.0/12`. Override them in the same `lab.env` before the first apply. The script asks before Ansible and before OpenTofu. `kubeadm init` and `join` stay manual.
+`lab.sh` does not activate the virtualenv. Without the `source` line it renders the local files and then stops because `ansible-playbook` is not on `PATH`. The script asks before Ansible, before OpenTofu, and before the node-package playbook. `kubeadm init` and `join` stay manual.
+
+The same path runs from a container that already contains the toolchain. Copy `lab.secrets.env.example` to `lab.secrets.env`, set `ADMIN_PASSWORD`, and run `./scripts/lab-container.sh`. See [`docs/setup.md`](docs/setup.md).
 
 Details of each phase: [`docs/deployment.md`](docs/deployment.md).
 
@@ -105,12 +115,12 @@ bash scripts/validate-offline.sh --strict
 
 ## Getting Started
 
-The install path is [Install](#install) above. [`docs/deployment.md`](docs/deployment.md) is the runbook the script follows: Integration Gate, host foundation, VM provisioning, node packages, then manual `kubeadm`.
+Follow [Install](#install), then [`docs/setup.md`](docs/setup.md). [`docs/deployment.md`](docs/deployment.md) is the runbook the script follows: Integration Gate, host foundation, VM provisioning, node packages, then manual `kubeadm`.
 
 **Prerequisites**
-- A Linux host with Intel VT-x enabled in the UEFI/BIOS (`/dev/kvm` present).
-- A management workstation with WSL2 (Ubuntu). `./scripts/lab.sh` creates an SSH key when `~/.ssh/id_ed25519` is missing and writes the SSH client config.
-- `bash scripts/install-dev-toolchain.sh` once, so `tofu` and `ansible-playbook` are on `PATH`.
+- A Linux host with Intel VT-x enabled in the UEFI/BIOS (`/dev/kvm` present), Ubuntu 26.04, and at least 80 GiB free under `/var/lib`.
+- A management workstation with Linux or WSL2 (Ubuntu), working copy on a native filesystem. `./scripts/lab.sh` creates an SSH key when `~/.ssh/id_ed25519` is missing and writes the SSH client config.
+- `bash scripts/install-dev-toolchain.sh` once, then `source ~/.venvs/homelab/bin/activate` in each shell so `tofu` and `ansible-playbook` are on `PATH`.
 
 ## License
 

@@ -13,6 +13,9 @@ Desktop.ini
 .env.*
 !.env.example
 /lab.env
+/lab.secrets.env
+/secrets/*.env
+!/secrets/*.env.example
 /platform/config/lab.generated.json
 /installer/autoinstall/user-data.yaml
 /platform/infra/ansible/inventories/*/zz-workers.yml

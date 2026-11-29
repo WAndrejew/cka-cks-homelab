@@ -4,7 +4,11 @@
 
 ## Start here
 
+New operators follow [`setup.md`](setup.md) first (toolchain, `PATH`, and `lab.env`). `./scripts/lab-container.sh` is the same path inside the setup image. The host entrypoint is:
+
 ```bash
+source ~/.venvs/homelab/bin/activate
+export PATH="${HOME}/.local/bin:${PATH}"
 cp lab.env.example lab.env
 # ADMIN_USERNAME, HYPERVISOR_HOSTNAME, HOST_IP
 ./scripts/lab.sh

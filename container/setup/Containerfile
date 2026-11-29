@@ -1,0 +1,39 @@
+# Setup runner. The image holds the pinned toolchain only.
+# lab.env, secret env files, SSH keys, and OpenTofu state are mounted at runtime.
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    HOMELAB_BIN_DIR=/usr/local/bin \
+    HOMELAB_VENV=/opt/homelab/venv \
+    PATH="/opt/homelab/venv/bin:/usr/local/bin:${PATH}" \
+    ANSIBLE_COLLECTIONS_PATH=/opt/homelab/src/platform/infra/ansible/collections \
+    LANG=C.UTF-8
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        gpgv \
+        jq \
+        openssh-client \
+        openssl \
+        python3 \
+        python3-venv \
+        ubuntu-cloudimage-keyring \
+        xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements-dev.txt /opt/homelab/src/requirements-dev.txt
+COPY scripts/install-dev-toolchain.sh /opt/homelab/src/scripts/install-dev-toolchain.sh
+COPY platform/infra/ansible/requirements.yml /opt/homelab/src/platform/infra/ansible/requirements.yml
+COPY platform/infra/ansible/ansible.cfg /opt/homelab/src/platform/infra/ansible/ansible.cfg
+
+RUN chmod 755 /opt/homelab/src/scripts/install-dev-toolchain.sh \
+    && bash /opt/homelab/src/scripts/install-dev-toolchain.sh \
+    && rm -rf /root/.cache/pip
+
+COPY container/setup/entrypoint.sh /opt/homelab/entrypoint.sh
+RUN chmod 755 /opt/homelab/entrypoint.sh
+
+WORKDIR /workspace
+ENTRYPOINT ["/opt/homelab/entrypoint.sh"]
