@@ -53,7 +53,7 @@ Because `platform/infra/ansible/roles/headless` switches the default boot target
 
 Before performing destructive CKA/CKS exercises (`etcd` corruption drills, broken `kubeadm upgrade`, kernel/AppArmor/Falco misconfigurations), take `qcow2` snapshots via `virsh` on the hypervisor. `virsh` runs on `homelab` over SSH; `qemu+sshcmd://` is a provider-only transport and is not valid for `virsh`.
 
-> **Unverified:** internal snapshots of domains that still have the raw cidata CD-ROM attached and use a qcow2 backing chain have not been tested on this host yet. Validate the create/revert cycle once after Phase 2 before relying on it.
+> **Create verified, revert not tested (2026-11-29):** `snapshot-create-as` on shut-off `k8s-cp-01` and `k8s-wk-01` succeeded with the cidata ISO still attached and the qcow2 backing chain in place. Snapshot name `pre-bootstrap`, location internal, state `shutoff`. Do not rely on revert until that cycle has been tested once. Delete this snapshot before `tofu destroy` (Section 3.3).
 
 ### 3.1 Create Clean Baseline Snapshot (Shut Down VMs Briefly for Consistent `etcd` State)
 

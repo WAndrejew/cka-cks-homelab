@@ -89,7 +89,7 @@ No Ansible playbook or OpenTofu configuration may be applied until all gate crit
 - Lab differences to resolve: `/etc/hosts` alias `k8scp` is a manual lab step and not yet present on the nodes; lab paths use user `student`, the nodes use `wand`.
 - CNI decision (2026-11-28): Cilium `1.19.1` as used in LFS258, see [ADR-0006](adr/0006-cilium-cni-plugin.md). Pod CIDR stays `10.244.0.0/16` (ADR-0004), not the course's `192.168.0.0/16`. Cilium memory use on the 2.5 GiB guests is not measured yet.
 - Risk: the Kubernetes apt signing key `DE15B14486CD377B9E876E1A234654DA9A296436` expires on 2026-12-29. Check for a renewed key before the upgrade exercise. Fingerprint pin not implemented yet.
-- [ ] Create clean pre-bootstrap VM snapshots (`virsh snapshot-create-as`) for rapid exam drill resets.
+- [x] Create clean pre-bootstrap VM snapshots (`virsh snapshot-create-as`) for rapid exam drill resets (2026-11-29: both domains shut off, internal snapshot `pre-bootstrap` created with the cidata ISO still attached, then started again. `snapshot-list` shows state `shutoff`, location internal. Guest SSH works; `kubeadm init` has still not been run. Revert is not tested).
 - [ ] Perform initial `kubeadm init` + Cilium CNI deployment + `kubeadm join` (manual practice first, optional helper playbook second).
 
 ---

@@ -110,7 +110,8 @@ Facts below were observed after `ansible-playbook playbooks/k8s-nodes.yml` on bo
 | Sysctls | `net.bridge.bridge-nf-call-iptables = 1`, `net.bridge.bridge-nf-call-ip6tables = 1`, `net.ipv4.ip_forward = 1` | `sysctl -n` |
 | containerd | `2.2.2-0ubuntu1.2` (Ubuntu archive), active and enabled, `SystemdCgroup = true` in `/etc/containerd/config.toml` | `dpkg-query`, `systemctl is-active`, `grep` |
 | Kubernetes packages | `kubelet`, `kubeadm`, `kubectl` `1.37.3-1.1` installed and on hold | `dpkg-query`, `apt-mark showhold` |
-| kubelet service | enabled, inactive (expected until `kubeadm init`/`join`) | `systemctl is-enabled`, `is-active` |
+| kubelet service | enabled, inactive after the restart limit (expected until `kubeadm init`/`join`); `activating (auto-restart)` immediately after a boot | `systemctl is-enabled`, `is-active` |
+| Pre-bootstrap snapshot | Internal snapshot `pre-bootstrap` on `k8s-cp-01` and `k8s-wk-01`, created shut off at 2026-11-29 10:18 +0100. Revert not tested | `virsh snapshot-list`, `snapshot-info` |
 | Kubernetes apt source | `https://pkgs.k8s.io/core:/stable:/v1.37/deb/`, suite `/`, signed by `/etc/apt/keyrings/kubernetes-apt-keyring.asc` (key fingerprint not pinned in the role yet) | `/etc/apt/sources.list.d/kubernetes.sources` |
 
 ---
