@@ -163,7 +163,7 @@ Once Ubuntu 26.04.1 LTS is freshly installed across the entire 256 GB (`238.5 Gi
    bash scripts/fetch-cloud-image.sh 20261108
    ```
 
-   The script downloads `release-<serial>` from `cloud-images.ubuntu.com/releases/resolute/`, verifies `SHA256SUMS.gpg` with `/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg`, checks the image hash, and prints the local path. The provider reads `ubuntu_cloud_image_path` **on the OpenTofu runner** and uploads it into the pool; hypervisor-local paths do not work over `qemu+sshcmd://`.
+   `./scripts/lab.sh` passes the codename, version, and architecture from `lab.env` (defaults `resolute`, `26.04`, `amd64`). The script downloads `release-<serial>` from `cloud-images.ubuntu.com/releases/<codename>/`, verifies `SHA256SUMS.gpg` with `/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg`, checks the image hash, and prints the local path. The provider reads `ubuntu_cloud_image_path` **on the OpenTofu runner** and uploads it into the pool; hypervisor-local paths do not work over `qemu+sshcmd://`.
 
 2. **Plan** (`./scripts/lab.sh` runs init, plan and apply after confirmation; OpenTofu reads `platform/config/lab.generated.json`):
 
@@ -212,4 +212,4 @@ That restarts existing VMs with resized memory and provisions `k8s-wk-02` at hos
 ## 6. Changing Cloud-Init Inputs or the Base Image
 
 - **Cloud-init inputs** (SSH keys, user data): the `instance-id` is derived from the rendered content. A change replaces the cidata ISO, and cloud-init re-runs per-instance modules on the next VM boot (including new SSH host keys). Prefer rebuilding the VM (see `docs/recovery.md`, Section 4).
-- **Base image serial:** the serial is part of the base volume name, so changing it creates a new base volume and changes the backing path of every VM overlay. Expect the overlays (and therefore all guest disk state) to be replaced; review the plan carefully before applying.
+- **Base image serial, release, or architecture:** those values are part of the base volume name (`ubuntu-<version>-<arch>-<serial>.qcow2`), so changing them creates a new base volume and changes the backing path of every VM overlay. Expect the overlays (and therefore all guest disk state) to be replaced; review the plan carefully before applying.

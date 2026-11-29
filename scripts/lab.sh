@@ -149,10 +149,17 @@ ensure_ssh_include() {
 user_data_current() {
     local username hostname
     [[ -f "${USER_DATA}" ]] || return 1
+    local username hostname locale layout variant
     username="$(json_get admin_username)"
     hostname="$(json_get hypervisor_hostname)"
+    locale="$(json_get autoinstall_locale)"
+    layout="$(json_get keyboard_layout)"
+    variant="$(json_get keyboard_variant)"
     grep -Fq "username: \"${username}\"" "${USER_DATA}" \
-        && grep -Fq "hostname: ${hostname}" "${USER_DATA}"
+        && grep -Fq "hostname: ${hostname}" "${USER_DATA}" \
+        && grep -Fq "locale: ${locale}" "${USER_DATA}" \
+        && grep -Fq "layout: ${layout}" "${USER_DATA}" \
+        && grep -Fq "variant: ${variant}" "${USER_DATA}"
 }
 
 write_user_data() {
@@ -175,21 +182,11 @@ render_config() {
     [[ -f "${ENV_FILE}" ]] || die "Create lab.env from lab.env.example first (three values), then re-run."
     command -v python3 >/dev/null 2>&1 || die "python3 is required"
     ensure_identity
-    python3 "${RENDER}" --env "${ENV_FILE}" --json-out "${JSON_FILE}" --ssh-config-out "${SSH_DROPIN}" >/dev/null
+    local guests_file="${REPO_ROOT}/platform/infra/ansible/inventories/homelab/zz-guests.yml"
+    python3 "${RENDER}" --env "${ENV_FILE}" --json-out "${JSON_FILE}" --ssh-config-out "${SSH_DROPIN}" \
+        --inventory-out "${guests_file}" >/dev/null
     ensure_ssh_include
-    local workers_file="${REPO_ROOT}/platform/infra/ansible/inventories/homelab/zz-workers.yml"
-    if [[ "$(json_get worker_count)" -ge 2 ]]; then
-        cat >"${workers_file}" <<'EOF'
----
-all:
-  children:
-    k8s_workers:
-      hosts:
-        k8s-wk-02:
-EOF
-    else
-        rm -f "${workers_file}"
-    fi
+    rm -f "${REPO_ROOT}/platform/infra/ansible/inventories/homelab/zz-workers.yml"
     if ! user_data_current; then
         command -v openssl >/dev/null 2>&1 || die "openssl is required to hash the installer password"
         write_user_data
@@ -197,6 +194,7 @@ EOF
     printf 'Rendered %s\n' "${JSON_FILE}"
     printf 'Rendered %s\n' "${USER_DATA}"
     printf 'Rendered %s\n' "${SSH_DROPIN}"
+    printf 'Rendered %s\n' "${guests_file}"
 }
 
 print_install_wait() {
@@ -254,7 +252,11 @@ if ! confirm "Fetch the cloud image and apply OpenTofu"; then
     printf 'Stopped before OpenTofu.\n'
     exit 0
 fi
-bash "${REPO_ROOT}/scripts/fetch-cloud-image.sh" "$(json_get ubuntu_cloud_image_serial)" >/dev/null
+bash "${REPO_ROOT}/scripts/fetch-cloud-image.sh" \
+    "$(json_get ubuntu_cloud_image_serial)" \
+    "$(json_get ubuntu_cloud_image_codename)" \
+    "$(json_get ubuntu_cloud_image_version)" \
+    "$(json_get ubuntu_cloud_image_arch)" >/dev/null
 tofu -chdir="${REPO_ROOT}/platform/infra/tofu/envs/homelab" init -input=false
 tofu -chdir="${REPO_ROOT}/platform/infra/tofu/envs/homelab" plan -input=false -out=homelab.tfplan
 tofu -chdir="${REPO_ROOT}/platform/infra/tofu/envs/homelab" apply -input=false homelab.tfplan

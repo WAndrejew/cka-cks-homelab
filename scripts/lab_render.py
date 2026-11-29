@@ -21,8 +21,26 @@ HOSTNAME_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 SERIAL_RE = re.compile(r"^[0-9]{8}(\.[0-9]+)?$")
 PUBLIC_KEY_RE = re.compile(r"^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256) [A-Za-z0-9+/=]+( [^\"\n]+)?$")
 PASSWORD_HASH_RE = re.compile(r"^[A-Za-z0-9./$]+$")
-VM_PREFIX = "k8s"
-LIBVIRT_BRIDGE = "virbr-k8s"
+CODENAME_RE = re.compile(r"^[a-z]{3,32}$")
+IMAGE_VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+$")
+IMAGE_ARCH_RE = re.compile(r"^[a-z0-9]+$")
+NAME_PREFIX_RE = re.compile(r"^[a-z][a-z0-9-]{0,10}$")
+BRIDGE_RE = re.compile(r"^[a-z][a-z0-9-]{0,14}$")
+MAC_PREFIX_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){4}$")
+DOMAIN_RE = re.compile(
+    r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
+)
+POOL_PATH_RE = re.compile(r"^/[A-Za-z0-9_./-]+$")
+LOCALE_RE = re.compile(r"^[A-Za-z0-9_.@+-]+$")
+KEYBOARD_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+K8S_MINOR_RE = re.compile(r"^[0-9]+\.[0-9]+$")
+PACKAGE_RE = re.compile(r"^[0-9A-Za-z.+~:-]+$")
+CHECKSUM_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+FINGERPRINT_RE = re.compile(r"^[0-9A-F]{40}$")
+DISTRIBUTION_RE = re.compile(r"^[A-Za-z0-9 ._-]+$")
+OS_ID_RE = re.compile(r"^[a-z0-9._-]+$")
+HOST_ARCH_RE = re.compile(r"^[A-Za-z0-9_]+$")
+MODULE_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 DEFAULTS = {
     "TIMEZONE": "Europe/Berlin",
@@ -41,6 +59,29 @@ DEFAULTS = {
     "WORKER_MEMORY_MIB": "2560",
     "WORKER_DISK_GIB": "40",
     "UBUNTU_CLOUD_IMAGE_SERIAL": "20261108",
+    "UBUNTU_CLOUD_IMAGE_CODENAME": "resolute",
+    "UBUNTU_CLOUD_IMAGE_VERSION": "26.04",
+    "UBUNTU_CLOUD_IMAGE_ARCH": "amd64",
+    "VM_NAME_PREFIX": "k8s",
+    "LIBVIRT_BRIDGE": "virbr-k8s",
+    "MAC_PREFIX": "52:54:00:20:00",
+    "AUTOINSTALL_LOCALE": "en_US.UTF-8",
+    "KEYBOARD_LAYOUT": "us",
+    "KEYBOARD_VARIANT": "altgr-intl",
+    "KUBERNETES_MINOR_VERSION": "1.37",
+    "KUBERNETES_PACKAGE_VERSION": "1.37.3-1.1",
+    "CONTAINERD_VERSION": "2.2.2-0ubuntu1.2",
+    "KUBERNETES_APT_KEY_CHECKSUM": "sha256:7627818cf7bae52f9008c93e8b1f961f53dea11d40891778de216fb1b43be54d",
+    "KUBERNETES_APT_KEY_FINGERPRINT": "DE15B14486CD377B9E876E1A234654DA9A296436",
+    "HOST_DISTRIBUTION": "Ubuntu",
+    "HOST_DISTRIBUTION_VERSION": "26.04",
+    "HOST_ARCH": "x86_64",
+    "HOST_MIN_MEMORY_MB": "7000",
+    "HOST_MIN_AVAILABLE_MEMORY_MB": "5200",
+    "HOST_MIN_STORAGE_FREE_GB": "80",
+    "MAX_TOTAL_VM_MEMORY_MIB": "5632",
+    "ZRAM_SIZE_MIB": "2048",
+    "KVM_MODULES": "kvm,kvm_intel",
 }
 
 
@@ -77,6 +118,12 @@ def optional(env: dict[str, str], key: str) -> str:
     return value or DEFAULTS[key]
 
 
+def require_match(value: str, pattern: re.Pattern[str], label: str) -> str:
+    if not pattern.fullmatch(value):
+        fail(f"{label} has an unexpected form: {value!r}")
+    return value
+
+
 def parse_ipv4(value: str, label: str) -> IPv4Address:
     try:
         return IPv4Address(value)
@@ -109,18 +156,31 @@ def address_at(network: IPv4Network, hostnum: int) -> str:
     return f"{octets[0]}.{octets[1]}.{octets[2]}.{hostnum}"
 
 
-def mac_for(hostnum: int) -> str:
+def mac_for(prefix: str, hostnum: int) -> str:
     # The last octet is the host number written as two decimal digits, matching the
     # reservations already created for host 11 (…:11) and host 21 (…:21).
-    return f"52:54:00:20:00:{hostnum:02d}"
+    return f"{prefix}:{hostnum:02d}"
 
 
-def image_path(env: dict[str, str], serial: str) -> str:
+def image_filename(version: str, arch: str) -> str:
+    return f"ubuntu-{version}-server-cloudimg-{arch}.img"
+
+
+def image_path(env: dict[str, str], serial: str, codename: str, version: str, arch: str) -> str:
     configured = env.get("UBUNTU_CLOUD_IMAGE_PATH", "").strip()
     if configured:
         return configured
     cache_root = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
-    return f"{cache_root}/homelab/images/resolute-{serial}/ubuntu-26.04-server-cloudimg-amd64.img"
+    return f"{cache_root}/homelab/images/{codename}-{serial}/{image_filename(version, arch)}"
+
+
+def parse_modules(value: str) -> list[str]:
+    parts = [part.strip() for part in value.split(",") if part.strip()]
+    if not parts:
+        fail("KVM_MODULES must list at least one module")
+    for part in parts:
+        require_match(part, MODULE_RE, "KVM_MODULES")
+    return parts
 
 
 def build(env: dict[str, str], public_key: str) -> dict[str, object]:
@@ -179,25 +239,63 @@ def build(env: dict[str, str], public_key: str) -> dict[str, object]:
         if dhcp_start <= hostnum <= dhcp_end:
             fail(f"host number {hostnum} falls inside the DHCP range {dhcp_start}-{dhcp_end}")
 
-    serial = optional(env, "UBUNTU_CLOUD_IMAGE_SERIAL")
-    if not SERIAL_RE.fullmatch(serial):
-        fail("UBUNTU_CLOUD_IMAGE_SERIAL must look like YYYYMMDD or YYYYMMDD.N")
+    serial = require_match(optional(env, "UBUNTU_CLOUD_IMAGE_SERIAL"), SERIAL_RE, "UBUNTU_CLOUD_IMAGE_SERIAL")
+    codename = require_match(
+        optional(env, "UBUNTU_CLOUD_IMAGE_CODENAME"), CODENAME_RE, "UBUNTU_CLOUD_IMAGE_CODENAME"
+    )
+    image_version = require_match(
+        optional(env, "UBUNTU_CLOUD_IMAGE_VERSION"), IMAGE_VERSION_RE, "UBUNTU_CLOUD_IMAGE_VERSION"
+    )
+    image_arch = require_match(optional(env, "UBUNTU_CLOUD_IMAGE_ARCH"), IMAGE_ARCH_RE, "UBUNTU_CLOUD_IMAGE_ARCH")
+    name_prefix = require_match(optional(env, "VM_NAME_PREFIX"), NAME_PREFIX_RE, "VM_NAME_PREFIX")
+    bridge = require_match(optional(env, "LIBVIRT_BRIDGE"), BRIDGE_RE, "LIBVIRT_BRIDGE")
+    mac_prefix = require_match(optional(env, "MAC_PREFIX").lower(), MAC_PREFIX_RE, "MAC_PREFIX")
+    locale = require_match(optional(env, "AUTOINSTALL_LOCALE"), LOCALE_RE, "AUTOINSTALL_LOCALE")
+    keyboard_layout = require_match(optional(env, "KEYBOARD_LAYOUT"), KEYBOARD_RE, "KEYBOARD_LAYOUT")
+    keyboard_variant = require_match(optional(env, "KEYBOARD_VARIANT"), KEYBOARD_RE, "KEYBOARD_VARIANT")
+    k8s_minor = require_match(optional(env, "KUBERNETES_MINOR_VERSION"), K8S_MINOR_RE, "KUBERNETES_MINOR_VERSION")
+    k8s_package = require_match(
+        optional(env, "KUBERNETES_PACKAGE_VERSION"), PACKAGE_RE, "KUBERNETES_PACKAGE_VERSION"
+    )
+    containerd_version = require_match(optional(env, "CONTAINERD_VERSION"), PACKAGE_RE, "CONTAINERD_VERSION")
+    apt_checksum = require_match(
+        optional(env, "KUBERNETES_APT_KEY_CHECKSUM"), CHECKSUM_RE, "KUBERNETES_APT_KEY_CHECKSUM"
+    )
+    apt_fingerprint = require_match(
+        optional(env, "KUBERNETES_APT_KEY_FINGERPRINT"), FINGERPRINT_RE, "KUBERNETES_APT_KEY_FINGERPRINT"
+    )
+    host_distribution = require_match(optional(env, "HOST_DISTRIBUTION"), DISTRIBUTION_RE, "HOST_DISTRIBUTION")
+    host_os_id = env.get("HOST_OS_ID", "").strip() or host_distribution.lower()
+    require_match(host_os_id, OS_ID_RE, "HOST_OS_ID")
+    host_distribution_version = require_match(
+        optional(env, "HOST_DISTRIBUTION_VERSION"), IMAGE_VERSION_RE, "HOST_DISTRIBUTION_VERSION"
+    )
+    host_arch = require_match(optional(env, "HOST_ARCH"), HOST_ARCH_RE, "HOST_ARCH")
+    domain = env.get("VM_DNS_DOMAIN", "").strip() or f"{hostname}.internal"
+    require_match(domain, DOMAIN_RE, "VM_DNS_DOMAIN")
+    pool_path = env.get("LIBVIRT_POOL_PATH", "").strip() or f"/var/lib/libvirt/pools/{hostname}"
+    if ".." in pool_path or not POOL_PATH_RE.fullmatch(pool_path):
+        fail(f"LIBVIRT_POOL_PATH must be an absolute path without '..', got {pool_path!r}")
 
     identity = os.path.expanduser(
         env.get("SSH_IDENTITY_FILE", "").strip() or str(Path.home() / ".ssh" / "id_ed25519")
     )
+    control_name = f"{name_prefix}-cp-01"
+    require_match(control_name, HOSTNAME_RE, "control-plane name")
     workers = []
     for index in range(2):
         hostnum = worker_base + index
+        worker_name = f"{name_prefix}-wk-{index + 1:02d}"
+        require_match(worker_name, HOSTNAME_RE, "worker name")
         workers.append(
             {
-                "name": f"{VM_PREFIX}-wk-{index + 1:02d}",
+                "name": worker_name,
                 "hostnum": hostnum,
                 "ipv4": address_at(vm_network, hostnum),
-                "mac": mac_for(hostnum),
+                "mac": mac_for(mac_prefix, hostnum),
             }
         )
-    active = [f"{VM_PREFIX}-cp-01"] + [worker["name"] for worker in workers[:worker_count]]
+    active = [control_name] + [worker["name"] for worker in workers[:worker_count]]
 
     return {
         "admin_username": username,
@@ -214,16 +312,45 @@ def build(env: dict[str, str], public_key: str) -> dict[str, object]:
         "dhcp_range_start": address_at(vm_network, dhcp_start),
         "dhcp_range_end": address_at(vm_network, dhcp_end),
         "libvirt_pool_name": hostname,
-        "libvirt_pool_path": f"/var/lib/libvirt/pools/{hostname}",
-        "libvirt_network_name": f"{VM_PREFIX}-{hostname}",
-        "libvirt_bridge": LIBVIRT_BRIDGE,
-        "vm_dns_domain": f"{hostname}.internal",
+        "libvirt_pool_path": pool_path,
+        "libvirt_network_name": f"{name_prefix}-{hostname}",
+        "libvirt_bridge": bridge,
+        "vm_dns_domain": domain,
         "libvirt_uri": f"qemu+sshcmd://{username}@{ssh_alias}/system",
-        "vm_name_prefix": VM_PREFIX,
+        "vm_name_prefix": name_prefix,
+        "mac_prefix": mac_prefix,
         "kubernetes_pod_cidr": str(pod_network),
         "kubernetes_service_cidr": str(service_network),
         "ubuntu_cloud_image_serial": serial,
-        "ubuntu_cloud_image_path": image_path(env, serial),
+        "ubuntu_cloud_image_codename": codename,
+        "ubuntu_cloud_image_version": image_version,
+        "ubuntu_cloud_image_arch": image_arch,
+        "ubuntu_cloud_image_filename": image_filename(image_version, image_arch),
+        "ubuntu_cloud_image_path": image_path(env, serial, codename, image_version, image_arch),
+        "autoinstall_locale": locale,
+        "keyboard_layout": keyboard_layout,
+        "keyboard_variant": keyboard_variant,
+        "kubernetes_minor_version": k8s_minor,
+        "kubernetes_package_version": k8s_package,
+        "containerd_version": containerd_version,
+        "kubernetes_apt_key_checksum": apt_checksum,
+        "kubernetes_apt_key_fingerprint": apt_fingerprint,
+        "host_distribution": host_distribution,
+        "host_os_id": host_os_id,
+        "host_distribution_version": host_distribution_version,
+        "host_arch": host_arch,
+        "host_min_memory_mb": parse_int(optional(env, "HOST_MIN_MEMORY_MB"), "HOST_MIN_MEMORY_MB", 1024, 1048576),
+        "host_min_available_memory_mb": parse_int(
+            optional(env, "HOST_MIN_AVAILABLE_MEMORY_MB"), "HOST_MIN_AVAILABLE_MEMORY_MB", 512, 1048576
+        ),
+        "host_min_storage_free_gb": parse_int(
+            optional(env, "HOST_MIN_STORAGE_FREE_GB"), "HOST_MIN_STORAGE_FREE_GB", 10, 100000
+        ),
+        "max_total_vm_memory_mib": parse_int(
+            optional(env, "MAX_TOTAL_VM_MEMORY_MIB"), "MAX_TOTAL_VM_MEMORY_MIB", 2048, 65536
+        ),
+        "zram_size_mib": parse_int(optional(env, "ZRAM_SIZE_MIB"), "ZRAM_SIZE_MIB", 0, 65536),
+        "kvm_modules": parse_modules(optional(env, "KVM_MODULES")),
         "ssh_authorized_keys": [public_key],
         "worker_count": worker_count,
         "control_plane_vcpu": parse_int(optional(env, "CONTROL_PLANE_VCPU"), "CONTROL_PLANE_VCPU", 1, 8),
@@ -237,10 +364,10 @@ def build(env: dict[str, str], public_key: str) -> dict[str, object]:
         "worker_memory_mib": parse_int(optional(env, "WORKER_MEMORY_MIB"), "WORKER_MEMORY_MIB", 1024, 6144),
         "worker_disk_gib": parse_int(optional(env, "WORKER_DISK_GIB"), "WORKER_DISK_GIB", 15, 150),
         "control_plane": {
-            "name": f"{VM_PREFIX}-cp-01",
+            "name": control_name,
             "hostnum": control_hostnum,
             "ipv4": address_at(vm_network, control_hostnum),
-            "mac": mac_for(control_hostnum),
+            "mac": mac_for(mac_prefix, control_hostnum),
         },
         "workers": workers,
         "active_nodes": active,
@@ -271,10 +398,10 @@ def render_user_data(lab: dict[str, object], password_hash: str) -> str:
 # Generated by scripts/lab.sh from lab.env. Do not edit by hand.
 autoinstall:
   version: 1
-  locale: en_US.UTF-8
+  locale: {lab["autoinstall_locale"]}
   keyboard:
-    layout: us
-    variant: altgr-intl
+    layout: {lab["keyboard_layout"]}
+    variant: {lab["keyboard_variant"]}
   timezone: {lab["timezone"]}
   identity:
     hostname: {lab["hypervisor_hostname"]}
@@ -319,6 +446,36 @@ def render_ssh_config(lab: dict[str, object]) -> str:
     )
 
 
+def render_guest_inventory(lab: dict[str, object]) -> str:
+    control = lab["control_plane"]
+    workers = lab["workers"]
+    count = lab["worker_count"]
+    if not isinstance(control, dict) or not isinstance(control.get("name"), str):
+        fail("lab JSON is missing the control-plane name")
+    if not isinstance(workers, list) or not isinstance(count, int):
+        fail("lab JSON is missing the worker list")
+    lines = [
+        "---",
+        "all:",
+        "  children:",
+        "    k8s_control_plane:",
+        "      hosts:",
+        f"        {control['name']}:",
+        "    k8s_workers:",
+    ]
+    selected = workers[:count]
+    if not selected:
+        lines.append("      hosts: {}")
+    else:
+        lines.append("      hosts:")
+        for worker in selected:
+            if not isinstance(worker, dict) or not isinstance(worker.get("name"), str):
+                fail("lab JSON worker is missing a name")
+            lines.append(f"        {worker['name']}:")
+    lines.append("")
+    return "\n".join(lines)
+
+
 def write_json(path: Path, payload: dict[str, object]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
@@ -335,6 +492,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--user-data-out", type=Path)
     parser.add_argument("--password-hash")
     parser.add_argument("--ssh-config-out", type=Path)
+    parser.add_argument("--inventory-out", type=Path, help="write the guest inventory snippet")
     return parser.parse_args()
 
 
@@ -375,6 +533,11 @@ def main() -> None:
         args.ssh_config_out.write_text(render_ssh_config(lab), encoding="utf-8")
         os.chmod(args.ssh_config_out, 0o600)
         print(args.ssh_config_out)
+    if args.inventory_out is not None:
+        args.inventory_out.parent.mkdir(parents=True, exist_ok=True)
+        args.inventory_out.write_text(render_guest_inventory(lab), encoding="utf-8")
+        os.chmod(args.inventory_out, 0o644)
+        print(args.inventory_out)
 
 
 if __name__ == "__main__":

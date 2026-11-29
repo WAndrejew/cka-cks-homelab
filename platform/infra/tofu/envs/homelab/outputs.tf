@@ -54,7 +54,7 @@ output "resource_budget_summary" {
     node_count             = 1 + local.worker_count
     total_vcpu             = local.total_vm_vcpu
     total_memory_mib       = local.total_vm_memory_mib
-    max_allowed_memory_mib = var.max_total_vm_memory_mib
+    max_allowed_memory_mib = local.max_total_vm_memory_mib
     total_virtual_disk_gib = local.total_vm_disk_gib
   }
 }

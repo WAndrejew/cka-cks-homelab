@@ -70,11 +70,16 @@ Optional keys are commented in `lab.env.example`. Leave them unset to keep the d
 - Control plane: host `11` (`10.20.0.11`), workers from host `21`
 - Pod CIDR `10.244.0.0/16`, service CIDR `10.96.0.0/12`
 - One worker, 2 vCPU, 2560 MiB, disks 30 GiB (control plane) and 40 GiB (worker)
-- Timezone `Europe/Berlin`, cloud image serial `20261108`
+- Timezone `Europe/Berlin`, Ubuntu cloud image `resolute` / `26.04` / `amd64`, serial `20261108`
+- Guest names `k8s-cp-01` and `k8s-wk-01`, bridge `virbr-k8s`, MAC prefix `52:54:00:20:00`
+- DNS domain `<hostname>.internal`, pool `/var/lib/libvirt/pools/<hostname>`
+- Installer locale `en_US.UTF-8`, keyboard `us` / `altgr-intl`
+- Kubernetes `1.37.3-1.1`, containerd `2.2.2-0ubuntu1.2`
+- Host check Ubuntu `26.04` `x86_64`, RAM ceiling `5632` MiB, zram `2048` MiB, modules `kvm,kvm_intel`
 
 The VM network, the LAN, the pod CIDR, and the service CIDR must not overlap. Guest addresses are DHCP reservations; do not add a second static addressing path.
 
-Set overrides before the first apply. Changing the image serial or the cloud-init inputs later replaces VM disks. See [`deployment.md`](deployment.md), sections 5 and 6.
+Set overrides before the first apply. Changing the image release, the serial, the MAC prefix, the bridge, or the cloud-init inputs later replaces VM disks or network identity. See [`deployment.md`](deployment.md), sections 5 and 6.
 
 A second worker (`WORKER_COUNT=2`) at the default 2560 MiB exceeds the memory guardrail. On the reference host set `CONTROL_PLANE_MEMORY_MIB=2048` and `WORKER_MEMORY_MIB=1792` in the same file. The guardrail is `max_total_vm_memory_mib` (default 5632) in `platform/infra/tofu/envs/homelab/variables.tf`.
 

@@ -19,6 +19,7 @@ Desktop.ini
 /platform/config/lab.generated.json
 /installer/autoinstall/user-data.yaml
 /platform/infra/ansible/inventories/*/zz-workers.yml
+/platform/infra/ansible/inventories/*/zz-guests.yml
 *.pem
 *.key
 *.crt

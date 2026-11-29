@@ -53,13 +53,14 @@ variable "worker_memory_mib" {
 }
 
 variable "max_total_vm_memory_mib" {
-  description = "Hard ceiling on combined guest RAM (MiB) to preserve >= ~2 GiB for the 7.5 GiB headless host + QEMU overhead."
+  description = "Optional override of the guest RAM ceiling (MiB) from lab JSON. Null uses MAX_TOTAL_VM_MEMORY_MIB (default 5632, sized for the 7.5 GiB reference host)."
   type        = number
-  default     = 5632
+  default     = null
+  nullable    = true
 
   validation {
-    condition     = var.max_total_vm_memory_mib >= 2048 && var.max_total_vm_memory_mib <= 6144
-    error_message = "max_total_vm_memory_mib must stay between 2048 and 6144 MiB on a 7.5 GiB physical host."
+    condition     = var.max_total_vm_memory_mib == null || (var.max_total_vm_memory_mib >= 2048 && var.max_total_vm_memory_mib <= 65536 && floor(var.max_total_vm_memory_mib) == var.max_total_vm_memory_mib)
+    error_message = "max_total_vm_memory_mib must be an integer between 2048 and 65536 when set."
   }
 }
 

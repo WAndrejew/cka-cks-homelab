@@ -74,12 +74,12 @@ variable "ipv4_address" {
 }
 
 variable "mac_address" {
-  description = "Deterministic unicast MAC address (52:54:00:xx:xx:xx) matching libvirt DHCP reservation."
+  description = "Deterministic unicast MAC address matching the libvirt DHCP reservation. The lab default prefix is 52:54:00:20:00."
   type        = string
 
   validation {
-    condition     = can(regex("^52:54:00:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}$", var.mac_address))
-    error_message = "mac_address must use the QEMU/KVM locally administered prefix 52:54:00:xx:xx:xx."
+    condition     = can(regex("^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$", var.mac_address))
+    error_message = "mac_address must be six hex octets separated by colons."
   }
 }
 

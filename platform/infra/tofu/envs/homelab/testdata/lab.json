@@ -56,5 +56,31 @@
   "active_nodes": [
     "k8s-cp-01",
     "k8s-wk-01"
+  ],
+  "mac_prefix": "52:54:00:20:00",
+  "ubuntu_cloud_image_codename": "resolute",
+  "ubuntu_cloud_image_version": "26.04",
+  "ubuntu_cloud_image_arch": "amd64",
+  "ubuntu_cloud_image_filename": "ubuntu-26.04-server-cloudimg-amd64.img",
+  "autoinstall_locale": "en_US.UTF-8",
+  "keyboard_layout": "us",
+  "keyboard_variant": "altgr-intl",
+  "kubernetes_minor_version": "1.37",
+  "kubernetes_package_version": "1.37.3-1.1",
+  "containerd_version": "2.2.2-0ubuntu1.2",
+  "kubernetes_apt_key_checksum": "sha256:7627818cf7bae52f9008c93e8b1f961f53dea11d40891778de216fb1b43be54d",
+  "kubernetes_apt_key_fingerprint": "DE15B14486CD377B9E876E1A234654DA9A296436",
+  "host_distribution": "Ubuntu",
+  "host_os_id": "ubuntu",
+  "host_distribution_version": "26.04",
+  "host_arch": "x86_64",
+  "host_min_memory_mb": 7000,
+  "host_min_available_memory_mb": 5200,
+  "host_min_storage_free_gb": 80,
+  "max_total_vm_memory_mib": 5632,
+  "zram_size_mib": 2048,
+  "kvm_modules": [
+    "kvm",
+    "kvm_intel"
   ]
 }

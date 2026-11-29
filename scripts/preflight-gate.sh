@@ -23,8 +23,18 @@ import json
 import sys
 
 data = json.load(open(sys.argv[1], encoding="utf-8"))
+defaults = {
+    "host_os_id": "ubuntu",
+    "host_distribution_version": "26.04",
+    "host_arch": "x86_64",
+    "host_min_memory_mb": 7000,
+    "host_min_available_memory_mb": 5200,
+    "host_min_storage_free_gb": 80,
+}
 for key in ("ssh_alias", "libvirt_bridge", "vm_network_cidr", "kubernetes_pod_cidr", "kubernetes_service_cidr"):
     print(data[key])
+for key, fallback in defaults.items():
+    print(data.get(key, fallback))
 PY
 )
     TARGET_HOST="${HOMELAB_SSH_HOST:-${LAB_FIELDS[0]}}"
@@ -32,16 +42,31 @@ PY
     VM_CIDR="${HOMELAB_VM_CIDR:-${LAB_FIELDS[2]}}"
     POD_CIDR="${HOMELAB_POD_CIDR:-${LAB_FIELDS[3]}}"
     SERVICE_CIDR="${HOMELAB_SERVICE_CIDR:-${LAB_FIELDS[4]}}"
+    LAB_OS_ID="${LAB_FIELDS[5]}"
+    LAB_OS_VERSION="${LAB_FIELDS[6]}"
+    LAB_ARCH="${LAB_FIELDS[7]}"
+    LAB_MIN_TOTAL_MEM_MIB="${LAB_FIELDS[8]}"
+    LAB_MIN_AVAIL_MEM_MIB="${LAB_FIELDS[9]}"
+    LAB_MIN_FREE_DISK_GIB="${LAB_FIELDS[10]}"
 else
     TARGET_HOST="${HOMELAB_SSH_HOST:-homelab}"
     VM_BRIDGE="${HOMELAB_VM_BRIDGE:-virbr-k8s}"
     VM_CIDR="${HOMELAB_VM_CIDR:-10.20.0.0/24}"
     POD_CIDR="${HOMELAB_POD_CIDR:-10.244.0.0/16}"
     SERVICE_CIDR="${HOMELAB_SERVICE_CIDR:-10.96.0.0/12}"
+    LAB_OS_ID="ubuntu"
+    LAB_OS_VERSION="26.04"
+    LAB_ARCH="x86_64"
+    LAB_MIN_TOTAL_MEM_MIB="7000"
+    LAB_MIN_AVAIL_MEM_MIB="5200"
+    LAB_MIN_FREE_DISK_GIB="80"
 fi
-MIN_TOTAL_MEM_MIB="${HOMELAB_MIN_TOTAL_MEM_MIB:-7000}"
-MIN_AVAIL_MEM_MIB="${HOMELAB_MIN_AVAIL_MEM_MIB:-5200}"
-MIN_FREE_DISK_GIB="${HOMELAB_MIN_FREE_DISK_GIB:-80}"
+EXPECTED_OS_ID="${HOMELAB_EXPECTED_OS_ID:-${LAB_OS_ID}}"
+EXPECTED_OS_VERSION="${HOMELAB_EXPECTED_OS_VERSION:-${LAB_OS_VERSION}}"
+EXPECTED_ARCH="${HOMELAB_EXPECTED_ARCH:-${LAB_ARCH}}"
+MIN_TOTAL_MEM_MIB="${HOMELAB_MIN_TOTAL_MEM_MIB:-${LAB_MIN_TOTAL_MEM_MIB}}"
+MIN_AVAIL_MEM_MIB="${HOMELAB_MIN_AVAIL_MEM_MIB:-${LAB_MIN_AVAIL_MEM_MIB}}"
+MIN_FREE_DISK_GIB="${HOMELAB_MIN_FREE_DISK_GIB:-${LAB_MIN_FREE_DISK_GIB}}"
 
 FAILURES=0
 WARNINGS=0
@@ -153,10 +178,10 @@ for key in MEM_TOTAL_MIB MEM_AVAIL_MIB FREE_DISK_GIB; do
     fi
 done
 
-if [[ "${R[OS_ID]:-}" == "ubuntu" && "${R[OS_VERSION]:-}" == "26.04" && "${R[ARCH]:-}" == "x86_64" ]]; then
-    gate_ok "Remote OS verified: Ubuntu ${R[OS_VERSION]} (${R[ARCH]})"
+if [[ "${R[OS_ID]:-}" == "${EXPECTED_OS_ID}" && "${R[OS_VERSION]:-}" == "${EXPECTED_OS_VERSION}" && "${R[ARCH]:-}" == "${EXPECTED_ARCH}" ]]; then
+    gate_ok "Remote OS verified: ${R[OS_ID]} ${R[OS_VERSION]} (${R[ARCH]})"
 else
-    gate_fail "Unexpected remote OS: ${R[OS_ID]:-?} ${R[OS_VERSION]:-?} (${R[ARCH]:-?}); expected ubuntu 26.04 x86_64"
+    gate_fail "Unexpected remote OS: ${R[OS_ID]:-?} ${R[OS_VERSION]:-?} (${R[ARCH]:-?}); expected ${EXPECTED_OS_ID} ${EXPECTED_OS_VERSION} ${EXPECTED_ARCH}"
 fi
 
 if [[ "${R[CGROUP_OK]:-}" == "yes" ]]; then

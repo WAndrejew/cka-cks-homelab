@@ -2,18 +2,22 @@ locals {
   lab = jsondecode(file(var.lab_file))
 
   image_serial             = coalesce(var.ubuntu_cloud_image_serial, local.lab.ubuntu_cloud_image_serial)
+  image_version            = local.lab.ubuntu_cloud_image_version
+  image_arch               = local.lab.ubuntu_cloud_image_arch
+  mac_prefix               = local.lab.mac_prefix
   worker_count             = coalesce(var.worker_count, local.lab.worker_count)
   control_plane_memory_mib = coalesce(var.control_plane_memory_mib, local.lab.control_plane_memory_mib)
   worker_memory_mib        = coalesce(var.worker_memory_mib, local.lab.worker_memory_mib)
+  max_total_vm_memory_mib  = coalesce(var.max_total_vm_memory_mib, local.lab.max_total_vm_memory_mib)
 
   network_prefix = tonumber(split("/", local.lab.vm_network_cidr)[1])
   gateway_ip     = local.lab.vm_gateway
   dhcp_start_ip  = local.lab.dhcp_range_start
   dhcp_end_ip    = local.lab.dhcp_range_end
 
-  # Versioned name: a new image serial yields a new backing path, which forces a planned
-  # replacement of all overlays instead of silently swapping their backing file.
-  ubuntu_base_volume_name = "ubuntu-26.04-amd64-${local.image_serial}.qcow2"
+  # Versioned name: a new image release or serial yields a new backing path, which forces
+  # a planned replacement of all overlays instead of silently swapping their backing file.
+  ubuntu_base_volume_name = "ubuntu-${local.image_version}-${local.image_arch}-${local.image_serial}.qcow2"
 
   # scripts/lab_render.py is the writer. These checks keep a hand-edited JSON from
   # diverging from the host-number rules (gateway .1, MAC octet == host number).
@@ -23,11 +27,11 @@ locals {
     && local.lab.dhcp_range_start == cidrhost(local.lab.vm_network_cidr, local.lab.dhcp_host_start)
     && local.lab.dhcp_range_end == cidrhost(local.lab.vm_network_cidr, local.lab.dhcp_host_end)
     && local.lab.control_plane.ipv4 == cidrhost(local.lab.vm_network_cidr, local.lab.control_plane.hostnum)
-    && local.lab.control_plane.mac == format("52:54:00:20:00:%02d", local.lab.control_plane.hostnum)
+    && local.lab.control_plane.mac == format("%s:%02d", local.mac_prefix, local.lab.control_plane.hostnum)
     && alltrue([
       for worker in local.lab.workers :
       worker.ipv4 == cidrhost(local.lab.vm_network_cidr, worker.hostnum)
-      && worker.mac == format("52:54:00:20:00:%02d", worker.hostnum)
+      && worker.mac == format("%s:%02d", local.mac_prefix, worker.hostnum)
     ])
   )
 
@@ -82,20 +86,20 @@ resource "libvirt_pool" "homelab" {
     }
 
     precondition {
-      condition = local.total_vm_memory_mib <= var.max_total_vm_memory_mib
+      condition = local.total_vm_memory_mib <= local.max_total_vm_memory_mib
       error_message = format(
-        "Planned VM memory (%d MiB = %d MiB CP + %d * %d MiB workers) exceeds max_total_vm_memory_mib (%d MiB) on the 7.5 GiB physical host. To run worker_count = 2 safely, set CONTROL_PLANE_MEMORY_MIB=2048 and WORKER_MEMORY_MIB=1792 in lab.env.",
+        "Planned VM memory (%d MiB = %d MiB CP + %d * %d MiB workers) exceeds max_total_vm_memory_mib (%d MiB). Raise MAX_TOTAL_VM_MEMORY_MIB in lab.env or lower the guest memory. On the 7.5 GiB reference host, worker_count = 2 needs CONTROL_PLANE_MEMORY_MIB=2048 and WORKER_MEMORY_MIB=1792.",
         local.total_vm_memory_mib,
         local.control_plane_memory_mib,
         local.worker_count,
         local.worker_memory_mib,
-        var.max_total_vm_memory_mib
+        local.max_total_vm_memory_mib
       )
     }
   }
 }
 
-# Shared read-only Ubuntu 26.04 LTS Cloud Image backing volume, uploaded from the
+# Shared read-only Ubuntu cloud image backing volume, uploaded from the
 # checksum-verified local copy on the OpenTofu runner (scripts/fetch-cloud-image.sh).
 resource "libvirt_volume" "ubuntu_base" {
   name = local.ubuntu_base_volume_name

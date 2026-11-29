@@ -2,11 +2,13 @@
 # Hypervisor-specific configuration for Lenovo Yoga 720-13IKB (Ubuntu 26.04.1 LTS).
 # Only environment-specific values live here; SSH/UFW hardening uses the secure
 # role defaults in roles/ssh_firewall/defaults/main.yml.
-host_preflight_expected_distribution: Ubuntu
-host_preflight_expected_distribution_version: "26.04"
-host_preflight_min_memory_mb: 7000
-host_preflight_min_available_memory_mb: 5200
-host_preflight_min_storage_free_gb: 80
+host_preflight_expected_distribution: "{{ lab.host_distribution | default('Ubuntu') }}"
+host_preflight_expected_distribution_version: "{{ lab.host_distribution_version | default('26.04') }}"
+host_preflight_min_memory_mb: "{{ lab.host_min_memory_mb | default(7000) | int }}"
+host_preflight_min_available_memory_mb: "{{ lab.host_min_available_memory_mb | default(5200) | int }}"
+host_preflight_min_storage_free_gb: "{{ lab.host_min_storage_free_gb | default(80) | int }}"
+host_preflight_kvm_modules: "{{ lab.kvm_modules | default(['kvm', 'kvm_intel']) }}"
+kvm_libvirt_kernel_modules: "{{ lab.kvm_modules | default(['kvm', 'kvm_intel']) }}"
 
 ansible_user: "{{ lab.admin_username }}"
 ansible_host: "{{ lab.ssh_alias }}"
@@ -19,7 +21,7 @@ kvm_libvirt_pool_dir: "{{ lab.libvirt_pool_path }}"
 
 # Host-only compressed RAM safety swap (strictly disabled inside Kubernetes VMs)
 common_zram_enabled: true
-common_zram_size_mib: 2048
+common_zram_size_mib: "{{ lab.zram_size_mib | default(2048) | int }}"
 common_vm_swappiness: 10
 
 # Headless server operation

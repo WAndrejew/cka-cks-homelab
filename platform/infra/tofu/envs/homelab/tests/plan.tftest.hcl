@@ -67,7 +67,7 @@ run "two_workers_with_reduced_memory_fit_the_budget" {
   }
 
   assert {
-    condition     = output.resource_budget_summary.total_memory_mib <= var.max_total_vm_memory_mib
+    condition     = output.resource_budget_summary.total_memory_mib <= output.resource_budget_summary.max_allowed_memory_mib
     error_message = "Reduced two-worker topology must fit max_total_vm_memory_mib."
   }
 }
