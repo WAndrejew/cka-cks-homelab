@@ -1,0 +1,25 @@
+---
+name: validate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  offline:
+    name: offline quality gate
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install Python venv support
+        run: sudo apt-get update && sudo apt-get install -y python3.12-venv
+
+      - name: Install the pinned toolchain and run the offline gate
+        run: |
+          set -euo pipefail
+          bash scripts/install-dev-toolchain.sh
+          export PATH="${HOME}/.local/bin:${HOME}/.venvs/homelab/bin:${PATH}"
+          tofu -chdir=platform/infra/tofu/envs/homelab init -backend=false
+          bash scripts/validate-offline.sh --strict

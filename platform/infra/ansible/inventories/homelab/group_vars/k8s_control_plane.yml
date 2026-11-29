@@ -2,3 +2,9 @@
 ansible_user: "{{ lab.admin_username }}"
 ansible_host: "{{ lab.control_plane.ipv4 }}"
 ansible_ssh_common_args: "-o ProxyJump={{ lab.ssh_alias }}"
+# ADR-0007: guest firewall stays off. Kubernetes sysctls own ip_forward on the guests.
+ssh_firewall_ufw_enabled: false
+ssh_firewall_ipv4_forwarding: false
+ssh_firewall_key_login_extra_options:
+  - -o
+  - "ProxyJump={{ lab.ssh_alias }}"

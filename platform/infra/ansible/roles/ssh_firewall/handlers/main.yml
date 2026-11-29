@@ -10,3 +10,11 @@
     name: ssh.service
     state: reloaded
   listen: Validate and reload ssh
+
+- name: Reload homelab guest LAN nftables table
+  ansible.builtin.systemd_service:
+    name: homelab-guest-lan-nft.service
+    state: restarted
+    enabled: true
+    daemon_reload: true
+  listen: Reload homelab guest LAN nftables

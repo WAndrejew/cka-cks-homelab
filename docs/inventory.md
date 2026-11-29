@@ -37,9 +37,9 @@ Immutable hardware characteristics verified during the initial hardware discover
 
 ---
 
-## 3. Target Host Post-Reinstall State (Planning Assumptions — Pending Verification)
+## 3. Historical Planning Assumptions (Before the Integration Gate)
 
-None of the items below may be treated as verified facts until `scripts/preflight-gate.sh` and `platform/infra/ansible/playbooks/preflight.yml` pass after the Ubuntu reinstallation completes:
+Section 3a is the verified host state. The table below records the planning assumptions from before the gate passed. Do not treat it as the current inventory.
 
 | Area | Planning Assumption | Verification Requirement (Integration Gate) |
 | :--- | :--- | :--- |
@@ -74,7 +74,8 @@ Facts below were observed on `homelab` after `host-foundation.yml` was applied. 
 | Host network | `wlp63s0` `<HOMELAB_LAN_IP>/24`; default gateway `<LAN_GATEWAY>` | `ip -4 -br addr`, `ip route` |
 | Wi-Fi power save | `wifi.powersave=2` (disabled) via `/etc/NetworkManager/conf.d/zz-homelab-wifi-powersave.conf`; runtime `Power save: off` on `wlp63s0` (2026-11-28) | `iw dev wlp63s0 get power_save`; `NetworkManager --print-config` |
 | SSH daemon hardening | Effective `sshd -T`: `passwordauthentication no`, `permitrootlogin no`, `kbdinteractiveauthentication no`, `pubkeyauthentication yes`; key login works in new sessions | `sudo sshd -T`; `ssh -o BatchMode=yes homelab` |
-| UFW | Active; `Default: deny (incoming)`; `22/tcp ALLOW IN <LAN_CIDR>` only; legacy `22/tcp (OpenSSH)` any-source rules (IPv4 and IPv6) removed; libvirt rules for `virbr-k8s` present (interface not yet created); `Default: deny (routed)` with explicit `ALLOW FWD` rules for `10.20.0.0/24` | `sudo ufw status verbose` |
+| UFW | Active; `Default: deny (incoming), allow (outgoing), deny (routed)`; `22/tcp ALLOW IN <LAN_CIDR>` only. Since 2026-11-29 a `DENY FWD` from `10.20.0.0/24` to `<LAN_CIDR>` is listed before the general guest `ALLOW FWD`. That UFW rule does not see the packets: `LIBVIRT_FWO` ACCEPTs them first | `sudo ufw status verbose`; `iptables -S FORWARD` |
+| Guest LAN drop | nftables table `homelab_guest_policy`, forward priority `-10`, drops `virbr-k8s` / `10.20.0.0/24` to `<LAN_CIDR>`. Loaded by `homelab-guest-lan-nft.service`. Distribution `nftables.service` stays disabled. Verified 2026-11-29: guest HTTPS 200, VM-to-VM ping 0 % loss, LAN gateway unreachable | `nft list table inet homelab_guest_policy`; guest `curl` and `ping` |
 
 ---
 
@@ -96,7 +97,7 @@ Facts below were observed after `tofu apply` and the VM checks. Items marked *pe
 | VM-to-VM | `10.20.0.11` -> `10.20.0.21`, 0 % loss | `ping -c 3` |
 | SSH access | `ssh -J <ssh_alias> <admin_username>@10.20.0.11` and `.21` work with key login | `ssh -o BatchMode=yes` |
 | SSH host keys (guests) | fingerprints recorded locally and not published; accepted on first connect, not compared with the console | `ssh-keygen -lf` on each VM |
-| Host AppArmor | Local override `/etc/apparmor.d/local/abstractions/libvirt-qemu` allows `/var/lib/libvirt/pools/homelab/**` (`rwk`) | `ansible kvm_libvirt` |
+| Host AppArmor | Local override `/etc/apparmor.d/local/abstractions/libvirt-qemu` allows `/var/lib/libvirt/pools/homelab/**` (`rwk`). A narrower rule was applied on 2026-11-29; `k8s-wk-01` then failed to open its overlay (`Permission denied`). The `** rwk` rule was restored and the domain started again | file content; `virsh start` |
 
 ## 3c. Verified Guest State After Phase 3 Node Prerequisites (2026-11-28)
 
@@ -112,7 +113,9 @@ Facts below were observed after `ansible-playbook playbooks/k8s-nodes.yml` on bo
 | Kubernetes packages | `kubelet`, `kubeadm`, `kubectl` `1.37.3-1.1` installed and on hold | `dpkg-query`, `apt-mark showhold` |
 | kubelet service | enabled, inactive after the restart limit (expected until `kubeadm init`/`join`); `activating (auto-restart)` immediately after a boot | `systemctl is-enabled`, `is-active` |
 | Pre-bootstrap snapshot | Internal snapshot `pre-bootstrap` on `k8s-cp-01` and `k8s-wk-01`, created shut off at 2026-11-29 10:18 +0100. Revert not tested | `virsh snapshot-list`, `snapshot-info` |
-| Kubernetes apt source | `https://pkgs.k8s.io/core:/stable:/v1.37/deb/`, suite `/`, signed by `/etc/apt/keyrings/kubernetes-apt-keyring.asc` (key fingerprint not pinned in the role yet) | `/etc/apt/sources.list.d/kubernetes.sources` |
+| Kubernetes apt source | `https://pkgs.k8s.io/core:/stable:/v1.37/deb/`, suite `/`, signed by `/etc/apt/keyrings/kubernetes-apt-keyring.asc`. The role pins SHA256 `7627818cf7bae52f9008c93e8b1f961f53dea11d40891778de216fb1b43be54d` and fingerprint `DE15B14486CD377B9E876E1A234654DA9A296436` (expires 2026-12-29). `k8s-nodes.yml` on 2026-11-29 left the installed key unchanged | `get_url` checksum; `gpg --show-keys` |
+| Guest sshd | Drop-in `/etc/ssh/sshd_config.d/10-homelab-hardening.conf` on both guests. `sshd -T` (2026-11-29): `passwordauthentication no`, `permitrootlogin no`, `kbdinteractiveauthentication no`, `pubkeyauthentication yes`. Fresh `BatchMode` login via `ProxyJump` works | `sudo sshd -T`; `ssh -J homelab` |
+| Guest UFW | Installed and inactive on both guests | `sudo ufw status` |
 
 ---
 

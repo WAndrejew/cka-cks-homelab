@@ -204,10 +204,19 @@ if git -C "${REPO_ROOT}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     KEY_MATERIAL="$(printf '%s\n' "${COMMITTABLE}" | while IFS= read -r file; do
         [[ -f "${file}" ]] && grep -lE -- '-----BEGIN [A-Z ]*PRIVATE KEY-----' "${file}" 2>/dev/null
     done || true)"
-    if [[ -z "${FORBIDDEN}" && -z "${KEY_MATERIAL}" ]]; then
-        report_pass "No state files, tfvars or private keys among tracked/committable files"
+    SECRET_MATERIAL="$(printf '%s\n' "${COMMITTABLE}" | while IFS= read -r file; do
+        [[ -f "${file}" ]] || continue
+        # Single quotes keep the crypt marker literal for grep. The shell must not expand it.
+        # shellcheck disable=SC2016
+        if grep -I -qE '\$6\$[A-Za-z0-9./]{16,}' "${file}" \
+            || grep -I -qE '^[[:space:]]*ADMIN_PASSWORD=.+' "${file}"; then
+            printf '%s\n' "${file}"
+        fi
+    done || true)"
+    if [[ -z "${FORBIDDEN}" && -z "${KEY_MATERIAL}" && -z "${SECRET_MATERIAL}" ]]; then
+        report_pass "No state files, tfvars, private keys, or password material among tracked/committable files"
     else
-        report_fail "Forbidden committable files: ${FORBIDDEN//$'\n'/, } ${KEY_MATERIAL//$'\n'/, }"
+        report_fail "Forbidden committable files: ${FORBIDDEN//$'\n'/, } ${KEY_MATERIAL//$'\n'/, } ${SECRET_MATERIAL//$'\n'/, }"
     fi
 else
     report_skip "Not a git work tree; secret/state hygiene check skipped"

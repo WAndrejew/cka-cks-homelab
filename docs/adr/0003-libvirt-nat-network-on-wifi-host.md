@@ -9,7 +9,7 @@ The Lenovo Yoga 720-13IKB hypervisor has **no built-in Ethernet interface** and 
 
 Virtual machines require reliable IPv4 connectivity to:
 
-- Communicate with each other with full L2/L3 fidelity (`kube-apiserver`, `etcd`, `kubelet`, Calico CNI).
+- Communicate with each other with full L2/L3 fidelity (`kube-apiserver`, `etcd`, `kubelet`, Cilium CNI).
 - Download container images and OS packages from the internet.
 - Be reachable for SSH and `kubectl` administration from the Windows + WSL2 workstation.
 

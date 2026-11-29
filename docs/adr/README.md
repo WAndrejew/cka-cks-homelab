@@ -20,3 +20,4 @@ This directory records significant architectural and technology decisions for th
 | [ADR-0006](0006-cilium-cni-plugin.md) | Use Cilium as the CNI Plugin | Accepted |
 | [ADR-0007](0007-passwordless-sudo-on-lab-guests.md) | Passwordless sudo for the Administrative User on Lab Guests | Accepted |
 | [ADR-0008](0008-setup-container.md) | Run the lab setup from a container | Accepted |
+| [ADR-0009](0009-deny-guest-forwarding-into-home-lan.md) | Deny Guest Forwarding into the Home LAN | Accepted |

@@ -1,6 +1,7 @@
 # Setup runner. The image holds the pinned toolchain only.
 # lab.env, secret env files, SSH keys, and OpenTofu state are mounted at runtime.
-FROM ubuntu:24.04
+# Pinned to the ubuntu:24.04 manifest list resolved on 2026-11-29.
+FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 
 ENV DEBIAN_FRONTEND=noninteractive \
     HOMELAB_BIN_DIR=/usr/local/bin \

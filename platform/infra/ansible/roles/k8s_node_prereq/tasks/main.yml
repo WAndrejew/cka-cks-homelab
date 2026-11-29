@@ -61,9 +61,37 @@
   ansible.builtin.get_url:
     url: "{{ k8s_node_prereq_apt_key_url }}"
     dest: "{{ k8s_node_prereq_apt_keyring }}"
+    checksum: "{{ k8s_node_prereq_apt_key_checksum }}"
     owner: root
     group: root
     mode: "0644"
+
+- name: Install gnupg so the Kubernetes signing key fingerprint can be checked
+  ansible.builtin.apt:
+    name: gnupg
+    state: present
+
+# Check mode does not install gnupg, so the fingerprint is enforced on the real run.
+- name: Read the Kubernetes apt signing key fingerprint
+  ansible.builtin.command:
+    argv:
+      - gpg
+      - --show-keys
+      - --with-colons
+      - "{{ k8s_node_prereq_apt_keyring }}"
+  register: k8s_node_prereq_apt_key_listing
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Assert the Kubernetes apt signing key fingerprint
+  ansible.builtin.assert:
+    that:
+      - k8s_node_prereq_apt_key_fingerprint in k8s_node_prereq_apt_key_listing.stdout
+    fail_msg: >-
+      Kubernetes apt key fingerprint is not {{ k8s_node_prereq_apt_key_fingerprint }}.
+      The key expires on 2026-12-29. Update the checksum and fingerprint together
+      after verifying the replacement key.
+  when: not ansible_check_mode
 
 - name: Configure Kubernetes apt repository
   ansible.builtin.deb822_repository:
@@ -90,6 +118,7 @@
     cmd: containerd config default
   register: k8s_node_prereq_containerd_default
   changed_when: false
+  check_mode: false
 
 # The containerd package does not create /etc/containerd on Ubuntu 26.04.
 - name: Ensure containerd configuration directory exists
@@ -101,6 +130,16 @@
     mode: "0755"
 
 # containerd defaults to cgroupfs; kubelet on cgroup v2 must use systemd (ADR-0004).
+# Fail closed when the package default no longer contains exactly one SystemdCgroup = false.
+- name: Assert containerd default config sets SystemdCgroup exactly once
+  ansible.builtin.assert:
+    that:
+      - k8s_node_prereq_containerd_default.stdout | regex_findall('SystemdCgroup = false') | length == 1
+    fail_msg: >-
+      Refusing to rewrite /etc/containerd/config.toml.
+      Expected exactly one 'SystemdCgroup = false' in `containerd config default`
+      for containerd {{ k8s_node_prereq_containerd_version }}.
+
 - name: Configure containerd to use systemd cgroup driver
   ansible.builtin.copy:
     dest: /etc/containerd/config.toml

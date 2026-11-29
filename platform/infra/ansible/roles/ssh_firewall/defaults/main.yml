@@ -11,7 +11,9 @@ ssh_firewall_max_auth_tries: 4
 ssh_firewall_client_alive_interval: 300
 ssh_firewall_client_alive_count_max: 2
 ssh_firewall_dropin_path: /etc/ssh/sshd_config.d/10-homelab-hardening.conf
-ssh_firewall_key_login_test_argv:
+# Guests set ProxyJump here. The hypervisor list stays empty. Options are inserted before -p.
+ssh_firewall_key_login_extra_options: []
+ssh_firewall_key_login_test_prefix:
   - ssh
   - -o
   - BatchMode=yes
@@ -27,12 +29,19 @@ ssh_firewall_key_login_test_argv:
   - ControlPath=none
   - -o
   - ConnectTimeout=10
+ssh_firewall_key_login_test_suffix:
   - -p
   - "{{ hostvars[inventory_hostname]['ansible_port'] | default(22) | string }}"
   - -l
   - "{{ homelab_admin_user }}"
   - "{{ hostvars[inventory_hostname]['ansible_host'] | default(inventory_hostname) }}"
   - "true"
+ssh_firewall_key_login_test_argv: >-
+  {{
+    ssh_firewall_key_login_test_prefix
+    + ssh_firewall_key_login_extra_options
+    + ssh_firewall_key_login_test_suffix
+  }}
 
 ssh_firewall_ufw_enabled: true
 ssh_firewall_ufw_ssh_rule: allow

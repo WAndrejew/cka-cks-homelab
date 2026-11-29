@@ -11,6 +11,10 @@ k8s_node_prereq_package_version: "1.37.3-1.1"
 k8s_node_prereq_apt_repo_uri: "https://pkgs.k8s.io/core:/stable:/v{{ k8s_node_prereq_minor_version }}/deb/"
 k8s_node_prereq_apt_key_url: "https://pkgs.k8s.io/core:/stable:/v{{ k8s_node_prereq_minor_version }}/deb/Release.key"
 k8s_node_prereq_apt_keyring: /etc/apt/keyrings/kubernetes-apt-keyring.asc
+# SHA256 of Release.key and the fingerprint of DE15B14486CD377B9E876E1A234654DA9A296436.
+# The key expires on 2026-12-29. A rotation must fail this pin until the values are updated together.
+k8s_node_prereq_apt_key_checksum: "sha256:7627818cf7bae52f9008c93e8b1f961f53dea11d40891778de216fb1b43be54d"
+k8s_node_prereq_apt_key_fingerprint: "DE15B14486CD377B9E876E1A234654DA9A296436"
 
 # Ubuntu archive package; candidate verified on the guest on 2026-11-28.
 k8s_node_prereq_containerd_version: "2.2.2-0ubuntu1.2"

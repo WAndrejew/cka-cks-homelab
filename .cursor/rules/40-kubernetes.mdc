@@ -10,7 +10,7 @@ alwaysApply: false
 
 - Prefer upstream `kubeadm`, `kubelet`, `kubectl`, and `containerd` (`SystemdCgroup = true` on Ubuntu 26.04 `cgroup v2`) over opinionated distributions (`k3s`, `microk8s`, `minikube`).
 - Align Kubernetes minor versions with active Linux Foundation CKA/CKS exam environments (`v1.37` candidate as of November 2026); keep versions parameterized.
-- Use a CNI that enforces standard Kubernetes `NetworkPolicy` resources (Calico default) within the 7.5 GiB host RAM budget.
+- Use Cilium 1.19.1 as the CNI (ADR-0006). It enforces standard Kubernetes `NetworkPolicy` resources. Calico remains the documented fallback from ADR-0004. Stay inside the 7.5 GiB host RAM budget.
 - Keep swap strictly disabled inside Kubernetes guest VMs (`swapoff`), even when host-level safety `zram` is active on the hypervisor.
 
 ## Certification Boundary & Security

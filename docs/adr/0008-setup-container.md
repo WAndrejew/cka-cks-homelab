@@ -9,7 +9,7 @@
 
 ## Decision
 
-- `container/setup/Containerfile` builds `homelab-setup:local` with the same pins as `scripts/install-dev-toolchain.sh`. The image contains no site config, SSH keys, or passwords.
+- `container/setup/Containerfile` builds `homelab-setup:local` with the same pins as `scripts/install-dev-toolchain.sh`. The Ubuntu base image is pinned by digest. The image contains no site config, SSH keys, or passwords.
 - `scripts/lab-container.sh` runs that image as the calling user, with the repository, `~/.ssh`, and `~/.cache` mounted at their host paths, and `--network host` so SSH to the hypervisor uses the workstation route.
 - Site config stays in `lab.env`. Secrets stay in `lab.secrets.env`, `secrets/*.env`, or files passed with `--secret-file`. Those files are mounted read-only and parsed as `KEY=value`. `ADMIN_PASSWORD` is the hypervisor installer and sudo password.
 - The container sets `HOMELAB_ASSUME_YES=1` and applies the same path as `lab.sh`: gate, Ansible host foundation, OpenTofu, node packages. `kubeadm init` and `join` stay manual.

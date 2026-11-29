@@ -122,6 +122,10 @@ Follow [Install](#install), then [`docs/setup.md`](docs/setup.md). [`docs/deploy
 - A management workstation with Linux or WSL2 (Ubuntu), working copy on a native filesystem. `./scripts/lab.sh` creates an SSH key when `~/.ssh/id_ed25519` is missing and writes the SSH client config.
 - `bash scripts/install-dev-toolchain.sh` once, then `source ~/.venvs/homelab/bin/activate` in each shell so `tofu` and `ansible-playbook` are on `PATH`.
 
+## Security
+
+Lab scope, accepted risks, and how to report a vulnerability: [`SECURITY.md`](SECURITY.md).
+
 ## License
 
 MIT. See [`LICENSE`](LICENSE).

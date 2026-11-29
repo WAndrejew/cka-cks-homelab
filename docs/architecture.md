@@ -1,6 +1,6 @@
 # Homelab Architecture
 
-> **Architecture Status:** Proposed Target Architecture (Pending Post-Install Integration Gate & User Approval).
+> **Architecture Status:** Phases 1–3 are applied on the reference host (2026-11-28). `kubeadm init` and `join` have not been run.
 > Significant technology selections are recorded as ADRs under [`docs/adr/`](adr/README.md).
 
 ## 1. Layered System Architecture
@@ -97,9 +97,10 @@ Because `homelab` connects to the home LAN over Wi-Fi (`wlp63s0`) where 802.11 c
 
 ## 5. Security Architecture
 
-- **SSH Hardening:** Key-only authentication (`PubkeyAuthentication yes`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `X11Forwarding no`). Before hardening, key login is proven over an independent, non-multiplexed connection from the control node; the drop-in is validated (`sshd -t` merged, `sshd -T` effective values) with automatic rollback, and the listening port stays with Ubuntu's `ssh.socket` (port 22).
-- **Host Firewall (`ufw`):** Default incoming `deny`, outgoing `allow`, explicit `22/tcp` allow rule applied **before** enabling UFW, `net.ipv4.ip_forward = 1` enabled for libvirt NAT traffic. Interaction of `ufw reload` with libvirt's own iptables chains is unverified and must be tested after Phase 1/2.
+- **SSH Hardening:** The hypervisor and the guests use the same drop-in: key-only authentication (`PubkeyAuthentication yes`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `X11Forwarding no`). Before hardening, key login is proven over an independent, non-multiplexed connection from the control node. Guest checks use `ProxyJump`, because the VM subnet is not routed from the workstation. The drop-in is validated (`sshd -t` merged, `sshd -T` effective values) with automatic rollback, and the listening port stays with Ubuntu's `ssh.socket` (port 22). Guest UFW stays off.
+- **Host Firewall (`ufw` plus nftables):** Default incoming `deny`, outgoing `allow`, routed `deny`. SSH `22/tcp` from the home LAN is allowed before UFW is enabled. `net.ipv4.ip_forward = 1` is set for libvirt NAT. Forwarded guest traffic may go to the internet and to other guests. libvirt's `LIBVIRT_FWO` chain ACCEPTs the guest subnet before UFW sees it, so the home-LAN drop also lives in nftables table `homelab_guest_policy` at forward priority `-10` ([ADR-0009](adr/0009-deny-guest-forwarding-into-home-lan.md)). Guest firewalls stay off ([ADR-0007](adr/0007-passwordless-sudo-on-lab-guests.md)).
 - **Privilege Separation:** Administrative user accesses `libvirt` via `libvirt` and `kvm` group membership (`qemu:///system`) rather than running IaC tools as `root`. Membership in `libvirt` is effectively root-equivalent on the hypervisor (domain XML can mount host paths) and is limited to the single admin account.
 - **Storage Permissions:** The pool directory uses libvirt's default `root:root 0711`; volumes are managed by `libvirtd`, not by group write access.
+- **Guest Disk Isolation (AppArmor):** The local `libvirt-qemu` abstraction still grants `rwk` on the whole pool. A narrower rule was tried on 2026-11-29 and rolled back: `k8s-wk-01` could not open its overlay. See [ADR-0009](adr/0009-deny-guest-forwarding-into-home-lan.md).
 - **Unmanaged Defaults:** The libvirt `default` network (`virbr0`, `192.168.122.0/24`) created by the package is neither used nor managed by this repository.
 - **Secrets Hygiene:** No private keys, vault passwords, `.tfvars`, or `kubeconfig` files are stored in Git (enforced via `.gitignore` and Ansible/OpenTofu parameterization).

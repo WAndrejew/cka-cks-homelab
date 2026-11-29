@@ -1,0 +1,12 @@
+[Unit]
+Description=Deny libvirt guest forwarding into the home LAN
+After=network-pre.target
+Before=libvirtd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/homelab-guest-lan-nft
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+table inet homelab_guest_policy {
+	chain forward {
+		type filter hook forward priority -10; policy accept;
+		iifname "{{ homelab_vm_bridge_name }}" ip saddr {{ homelab_vm_network_cidr }} ip daddr {{ ssh_firewall_ssh_source_cidr }} drop
+	}
+}

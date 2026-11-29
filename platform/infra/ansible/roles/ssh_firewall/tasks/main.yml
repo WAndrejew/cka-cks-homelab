@@ -10,12 +10,17 @@
       It is derived from HOST_IP in lab.env (or set LAN_CIDR). Run ./scripts/lab.sh render.
     quiet: true
 
-- name: Ensure openssh-server and ufw packages are installed
+- name: Ensure openssh-server is installed
   ansible.builtin.apt:
-    name:
-      - openssh-server
-      - ufw
+    name: openssh-server
     state: present
+
+# Guests keep UFW uninstalled. ADR-0007 leaves their firewall inactive for the LFS258 labs.
+- name: Ensure ufw is installed on hosts whose firewall this role manages
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+  when: ssh_firewall_ufw_enabled | bool
 
 - name: Ensure /run/sshd privilege separation directory exists for config validation
   ansible.builtin.file:
@@ -224,6 +229,19 @@
     comment: "Libvirt dnsmasq DNS for guest VMs"
   when: ssh_firewall_ufw_enabled | bool
 
+# insert 1 puts the deny ahead of an already-present unrestricted allow. UFW uses the first match,
+# so appending the deny after that allow would never block the home LAN (ADR-0009).
+- name: Deny routed guest traffic into the home LAN ahead of any broader forward allow
+  community.general.ufw:
+    rule: deny
+    route: true
+    interface_in: "{{ homelab_vm_bridge_name }}"
+    src: "{{ homelab_vm_network_cidr }}"
+    dest: "{{ ssh_firewall_ssh_source_cidr }}"
+    comment: "Block libvirt guests from reaching the home LAN"
+    insert: 1
+  when: ssh_firewall_ufw_enabled | bool
+
 - name: Allow routed outbound and inter-VM traffic from libvirt NAT subnet
   community.general.ufw:
     rule: allow
@@ -248,9 +266,123 @@
     direction: outgoing
   when: ssh_firewall_ufw_enabled | bool
 
+- name: Set UFW default routed policy to deny
+  community.general.ufw:
+    default: deny
+    direction: routed
+  when: ssh_firewall_ufw_enabled | bool
+
 - name: Set UFW default incoming policy to deny and enable firewall safely
   community.general.ufw:
     default: deny
     direction: incoming
     state: enabled
   when: ssh_firewall_ufw_enabled | bool
+
+- name: Read UFW status after guest forward policy changes
+  ansible.builtin.command:
+    cmd: ufw status verbose
+  register: ssh_firewall_ufw_policy
+  changed_when: false
+  check_mode: false
+  when:
+    - ssh_firewall_ufw_enabled | bool
+    - not ansible_check_mode
+
+- name: Assert the home LAN deny precedes general guest forwarding
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ role_path }}/files/check_ufw_forward_policy.py"
+      - "{{ ssh_firewall_ssh_source_cidr }}"
+      - "{{ homelab_vm_network_cidr }}"
+    stdin: "{{ ssh_firewall_ufw_policy.stdout }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  when:
+    - ssh_firewall_ufw_enabled | bool
+    - not ansible_check_mode
+
+# libvirt inserts LIBVIRT_FWO at the head of FORWARD and ACCEPTs the guest subnet there.
+# UFW's forward chain is never reached (its counters stay at zero). The drop below uses an
+# earlier nftables hook and does not flush the ruleset.
+- name: Ensure nftables is installed for the guest LAN drop
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+  when: ssh_firewall_ufw_enabled | bool
+
+- name: Ensure /etc/nftables.d exists
+  ansible.builtin.file:
+    path: /etc/nftables.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: ssh_firewall_ufw_enabled | bool
+
+- name: Deploy the guest LAN drop ruleset
+  ansible.builtin.template:
+    src: 10-homelab-guest-lan.nft.j2
+    dest: /etc/nftables.d/10-homelab-guest-lan.nft
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload homelab guest LAN nftables
+  when: ssh_firewall_ufw_enabled | bool
+
+- name: Deploy the guest LAN nftables loader
+  ansible.builtin.template:
+    src: homelab-guest-lan-nft.sh.j2
+    dest: /usr/local/sbin/homelab-guest-lan-nft
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Reload homelab guest LAN nftables
+  when: ssh_firewall_ufw_enabled | bool
+
+- name: Deploy the guest LAN nftables unit
+  ansible.builtin.template:
+    src: homelab-guest-lan-nft.service.j2
+    dest: /etc/systemd/system/homelab-guest-lan-nft.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload homelab guest LAN nftables
+  when: ssh_firewall_ufw_enabled | bool
+
+- name: Enable the guest LAN nftables unit
+  ansible.builtin.systemd_service:
+    name: homelab-guest-lan-nft.service
+    enabled: true
+    state: started
+    daemon_reload: true
+  when:
+    - ssh_firewall_ufw_enabled | bool
+    - not ansible_check_mode
+
+- name: Read the guest LAN nftables table
+  ansible.builtin.command:
+    argv:
+      - nft
+      - list
+      - table
+      - inet
+      - homelab_guest_policy
+  register: ssh_firewall_guest_lan_table
+  changed_when: false
+  when:
+    - ssh_firewall_ufw_enabled | bool
+    - not ansible_check_mode
+
+- name: Assert the guest LAN drop is loaded ahead of libvirt
+  ansible.builtin.assert:
+    that:
+      - ssh_firewall_ssh_source_cidr in ssh_firewall_guest_lan_table.stdout
+      - homelab_vm_network_cidr in ssh_firewall_guest_lan_table.stdout
+      - ssh_firewall_guest_lan_table.stdout is search('drop')
+    fail_msg: "homelab_guest_policy is missing the drop from the VM subnet into the home LAN."
+  when:
+    - ssh_firewall_ufw_enabled | bool
+    - not ansible_check_mode
