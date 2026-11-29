@@ -136,6 +136,40 @@ After that include is present, `ssh <ssh_alias>` reaches the hypervisor and `ssh
 
 After a reinstall, compare the console fingerprint (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) with the key SSH offers before accepting it. Remove a stale entry with `ssh-keygen -R <HOST_IP>`. The full check is in [`docs/deployment.md`](docs/deployment.md), section 1.3.
 
+## kubectl from WSL
+
+The guest network `10.20.0.0/24` is not routed to the workstation. `kubectl` does not use OpenSSH `Host` aliases. After `kubeadm init` with `controlPlaneEndpoint: k8scp:6443`, the kubeconfig server is `https://k8scp:6443` and the API certificate is issued for that name. WSL has no resolver entry for `k8scp`, so `kubectl` from the workstation fails before it sends any object.
+
+`./scripts/lab.sh` does not write this client config. Add `~/.ssh/config.d/k8s-api.conf` (mode `0600`):
+
+```sshconfig
+Host k8s-api
+    HostName <HOST_IP>
+    User <ADMIN_USERNAME>
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+    LocalForward 127.0.0.1:6443 10.20.0.11:6443
+    ExitOnForwardFailure yes
+```
+
+The forward listens on the workstation and connects to the control plane from the hypervisor. Point the API name at that listener. On WSL this is `/etc/hosts`:
+
+```text
+127.0.0.1 k8scp
+```
+
+An `ssh` alias with its own `HostName` does not use this line. `Host 10.20.0.*` from `lab.conf` still reaches the guest through `ProxyJump`.
+
+Start the tunnel in a second terminal and leave it running. The admin kubeconfig is copied from `/etc/kubernetes/admin.conf` on the control plane and stays outside Git.
+
+```bash
+ssh -N k8s-api
+export KUBECONFIG=<path-to-admin.conf>
+kubectl get nodes
+```
+
+Commands that should run on the node do not need the tunnel: `ssh <ADMIN_USERNAME>@10.20.0.11 kubectl get nodes`.
+
 ## Quick Offline Validation (WSL2 / Linux)
 
 Work from a WSL2 ext4 working copy (see [ADR-0005](docs/adr/0005-wsl2-native-working-copy-and-pinned-toolchain.md)) and install the pinned toolchain first:
