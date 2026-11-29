@@ -5,8 +5,15 @@
 # Requires an explicit user approval before execution. Run with --check --diff first.
 - name: Prepare Kubernetes node prerequisites
   hosts: k8s_cluster
-  gather_facts: true
+  gather_facts: false
   become: true
+  pre_tasks:
+    - name: Skip guests that lab.env does not provision
+      ansible.builtin.meta: end_host
+      when: inventory_hostname not in lab.active_nodes
+
+    - name: Gather facts on provisioned guests
+      ansible.builtin.setup:
   roles:
     - role: k8s_node_prereq
       tags:

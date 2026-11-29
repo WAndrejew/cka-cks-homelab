@@ -1,0 +1,22 @@
+#cloud-config
+# ./scripts/lab.sh writes installer/autoinstall/user-data.yaml from lab.env.
+# Shown here so the rendered fields are visible. Do not boot from this example.
+autoinstall:
+  version: 1
+  timezone: Europe/Berlin
+  identity:
+    hostname: hypervisor-hostname
+    username: "admin-username"
+    realname: "Homelab Administrator"
+    password: "SHA512-CRYPT-HASH"
+  ssh:
+    install-server: true
+    allow-pw: false
+    authorized-keys:
+      - "ssh-ed25519 PUBLIC-KEY"
+  storage:
+    layout:
+      name: direct
+      match:
+        size: largest
+  packages: []

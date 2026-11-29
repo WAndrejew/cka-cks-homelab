@@ -1,0 +1,4 @@
+---
+ansible_user: "{{ lab.admin_username }}"
+ansible_host: "{{ (lab.workers | selectattr('name', 'equalto', inventory_hostname) | first).ipv4 }}"
+ansible_ssh_common_args: "-o ProxyJump={{ lab.ssh_alias }}"

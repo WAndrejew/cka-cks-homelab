@@ -75,15 +75,33 @@ fi
 
 # 4. Python syntax check for helper scripts (no bytecode written)
 if command -v python3 >/dev/null 2>&1; then
-    if find platform/infra/ansible/roles -name '*.py' -print0 | xargs -0 -r -n1 python3 -c \
+    if find platform/infra/ansible/roles scripts/lab_render.py -name '*.py' -print0 | xargs -0 -r -n1 python3 -c \
         'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])'; then
-        report_pass "Python syntax check (platform/infra/ansible/roles/**/*.py)"
+        report_pass "Python syntax check (roles/**/*.py, scripts/lab_render.py)"
     else
-        report_fail "Python syntax check (platform/infra/ansible/roles/**/*.py)"
+        report_fail "Python syntax check (roles/**/*.py, scripts/lab_render.py)"
     fi
 else
     report_skip "python3 not available for Python syntax check"
 fi
+
+# Ansible and OpenTofu read platform/config/lab.generated.json. Render the offline
+# fixture when the operator has not created lab.env yet, and remove it afterwards.
+LAB_JSON="${REPO_ROOT}/platform/config/lab.generated.json"
+LAB_JSON_CREATED=0
+if [[ ! -f "${LAB_JSON}" ]]; then
+    if python3 scripts/lab_render.py --offline --json-out "${LAB_JSON}" >/dev/null; then
+        LAB_JSON_CREATED=1
+    else
+        report_fail "Could not render the offline lab JSON fixture"
+    fi
+fi
+cleanup_lab_json() {
+    if [[ "${LAB_JSON_CREATED}" == 1 ]]; then
+        rm -f "${LAB_JSON}"
+    fi
+}
+trap cleanup_lab_json EXIT
 
 # 5. yamllint (.ansible-lint is passed explicitly because it has no YAML file extension)
 if command -v yamllint >/dev/null 2>&1; then
@@ -130,7 +148,7 @@ fi
 
 # 7. Ansible playbook syntax check & ansible-lint (run from repo root so .ansible-lint applies)
 if command -v ansible-playbook >/dev/null 2>&1; then
-    if ansible-playbook --syntax-check platform/infra/ansible/playbooks/preflight.yml platform/infra/ansible/playbooks/host-foundation.yml; then
+    if ansible-playbook --syntax-check platform/infra/ansible/playbooks/preflight.yml platform/infra/ansible/playbooks/host-foundation.yml platform/infra/ansible/playbooks/k8s-nodes.yml; then
         report_pass "ansible-playbook --syntax-check ($(ansible-playbook --version | head -n 1))"
     else
         report_fail "ansible-playbook --syntax-check"

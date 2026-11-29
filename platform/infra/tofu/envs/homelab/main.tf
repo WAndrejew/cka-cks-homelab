@@ -1,35 +1,58 @@
 locals {
-  network_prefix = tonumber(split("/", var.network_cidr)[1])
-  gateway_ip     = cidrhost(var.network_cidr, 1)
-  dhcp_start_ip  = cidrhost(var.network_cidr, 100)
-  dhcp_end_ip    = cidrhost(var.network_cidr, 199)
+  lab = jsondecode(file(var.lab_file))
+
+  image_serial             = coalesce(var.ubuntu_cloud_image_serial, local.lab.ubuntu_cloud_image_serial)
+  worker_count             = coalesce(var.worker_count, local.lab.worker_count)
+  control_plane_memory_mib = coalesce(var.control_plane_memory_mib, local.lab.control_plane_memory_mib)
+  worker_memory_mib        = coalesce(var.worker_memory_mib, local.lab.worker_memory_mib)
+
+  network_prefix = tonumber(split("/", local.lab.vm_network_cidr)[1])
+  gateway_ip     = local.lab.vm_gateway
+  dhcp_start_ip  = local.lab.dhcp_range_start
+  dhcp_end_ip    = local.lab.dhcp_range_end
 
   # Versioned name: a new image serial yields a new backing path, which forces a planned
   # replacement of all overlays instead of silently swapping their backing file.
-  ubuntu_base_volume_name = "ubuntu-26.04-amd64-${var.ubuntu_cloud_image_serial}.qcow2"
+  ubuntu_base_volume_name = "ubuntu-26.04-amd64-${local.image_serial}.qcow2"
+
+  # scripts/lab_render.py is the writer. These checks keep a hand-edited JSON from
+  # diverging from the host-number rules (gateway .1, MAC octet == host number).
+  addresses_match = (
+    local.network_prefix == 24
+    && local.lab.vm_gateway == cidrhost(local.lab.vm_network_cidr, 1)
+    && local.lab.dhcp_range_start == cidrhost(local.lab.vm_network_cidr, local.lab.dhcp_host_start)
+    && local.lab.dhcp_range_end == cidrhost(local.lab.vm_network_cidr, local.lab.dhcp_host_end)
+    && local.lab.control_plane.ipv4 == cidrhost(local.lab.vm_network_cidr, local.lab.control_plane.hostnum)
+    && local.lab.control_plane.mac == format("52:54:00:20:00:%02d", local.lab.control_plane.hostnum)
+    && alltrue([
+      for worker in local.lab.workers :
+      worker.ipv4 == cidrhost(local.lab.vm_network_cidr, worker.hostnum)
+      && worker.mac == format("52:54:00:20:00:%02d", worker.hostnum)
+    ])
+  )
 
   control_plane_node = {
-    name       = "${var.vm_name_prefix}-cp-01"
-    fqdn       = "${var.vm_name_prefix}-cp-01.${var.dns_domain}"
+    name       = local.lab.control_plane.name
+    fqdn       = "${local.lab.control_plane.name}.${local.lab.vm_dns_domain}"
     role       = "control-plane"
-    ip         = cidrhost(var.network_cidr, 11)
-    mac        = "52:54:00:20:00:11"
-    vcpu       = var.control_plane_vcpu
-    memory_mib = var.control_plane_memory_mib
-    disk_gib   = var.control_plane_disk_gib
+    ip         = local.lab.control_plane.ipv4
+    mac        = local.lab.control_plane.mac
+    vcpu       = local.lab.control_plane_vcpu
+    memory_mib = local.control_plane_memory_mib
+    disk_gib   = local.lab.control_plane_disk_gib
   }
 
   worker_nodes = {
-    for idx in range(var.worker_count) :
-    format("%s-wk-%02d", var.vm_name_prefix, idx + 1) => {
-      name       = format("%s-wk-%02d", var.vm_name_prefix, idx + 1)
-      fqdn       = format("%s-wk-%02d.%s", var.vm_name_prefix, idx + 1, var.dns_domain)
+    for worker in slice(local.lab.workers, 0, local.worker_count) :
+    worker.name => {
+      name       = worker.name
+      fqdn       = "${worker.name}.${local.lab.vm_dns_domain}"
       role       = "worker"
-      ip         = cidrhost(var.network_cidr, 21 + idx)
-      mac        = format("52:54:00:20:00:%02x", 33 + idx)
-      vcpu       = var.worker_vcpu
-      memory_mib = var.worker_memory_mib
-      disk_gib   = var.worker_disk_gib
+      ip         = worker.ipv4
+      mac        = worker.mac
+      vcpu       = local.lab.worker_vcpu
+      memory_mib = local.worker_memory_mib
+      disk_gib   = local.lab.worker_disk_gib
     }
   }
 
@@ -38,29 +61,34 @@ locals {
     local.worker_nodes
   )
 
-  total_vm_memory_mib = var.control_plane_memory_mib + (var.worker_count * var.worker_memory_mib)
-  total_vm_vcpu       = var.control_plane_vcpu + (var.worker_count * var.worker_vcpu)
-  total_vm_disk_gib   = var.control_plane_disk_gib + (var.worker_count * var.worker_disk_gib)
+  total_vm_memory_mib = local.control_plane_memory_mib + (local.worker_count * local.worker_memory_mib)
+  total_vm_vcpu       = local.lab.control_plane_vcpu + (local.worker_count * local.lab.worker_vcpu)
+  total_vm_disk_gib   = local.lab.control_plane_disk_gib + (local.worker_count * local.lab.worker_disk_gib)
 }
 
 # Storage pool for base cloud images, thin-provisioned VM overlays, and Cloud-Init ISOs
 resource "libvirt_pool" "homelab" {
-  name = var.pool_name
+  name = local.lab.libvirt_pool_name
   type = "dir"
 
   target = {
-    path = var.pool_path
+    path = local.lab.libvirt_pool_path
   }
 
   lifecycle {
     precondition {
+      condition     = local.addresses_match
+      error_message = "lab JSON addresses do not match the host-number rules. Re-run scripts/lab.sh render."
+    }
+
+    precondition {
       condition = local.total_vm_memory_mib <= var.max_total_vm_memory_mib
       error_message = format(
-        "Planned VM memory (%d MiB = %d MiB CP + %d * %d MiB workers) exceeds max_total_vm_memory_mib (%d MiB) on the 7.5 GiB physical host. To run worker_count = 2 safely, explicitly reduce control_plane_memory_mib (e.g., 2048) and worker_memory_mib (e.g., 1792).",
+        "Planned VM memory (%d MiB = %d MiB CP + %d * %d MiB workers) exceeds max_total_vm_memory_mib (%d MiB) on the 7.5 GiB physical host. To run worker_count = 2 safely, set CONTROL_PLANE_MEMORY_MIB=2048 and WORKER_MEMORY_MIB=1792 in lab.env.",
         local.total_vm_memory_mib,
-        var.control_plane_memory_mib,
-        var.worker_count,
-        var.worker_memory_mib,
+        local.control_plane_memory_mib,
+        local.worker_count,
+        local.worker_memory_mib,
         var.max_total_vm_memory_mib
       )
     }
@@ -81,23 +109,23 @@ resource "libvirt_volume" "ubuntu_base" {
 
   create = {
     content = {
-      url = var.ubuntu_cloud_image_path
+      url = local.lab.ubuntu_cloud_image_path
     }
   }
 }
 
 # Dedicated libvirt NAT network (Wi-Fi compatible, RFC 6762-safe .internal domain)
 resource "libvirt_network" "k8s" {
-  name      = var.network_name
+  name      = local.lab.libvirt_network_name
   autostart = true
 
   bridge = {
-    name = var.network_bridge_name
+    name = local.lab.libvirt_bridge
     stp  = "on"
   }
 
   domain = {
-    name       = var.dns_domain
+    name       = local.lab.vm_dns_domain
     local_only = "yes"
   }
 
@@ -155,12 +183,12 @@ module "control_plane" {
   memory_mib          = local.control_plane_node.memory_mib
   disk_gib            = local.control_plane_node.disk_gib
   network_name        = libvirt_network.k8s.name
-  network_cidr        = var.network_cidr
+  network_cidr        = local.lab.vm_network_cidr
   ipv4_address        = local.control_plane_node.ip
   mac_address         = local.control_plane_node.mac
-  admin_username      = var.admin_username
-  ssh_authorized_keys = var.ssh_authorized_keys
-  timezone            = var.timezone
+  admin_username      = local.lab.admin_username
+  ssh_authorized_keys = local.lab.ssh_authorized_keys
+  timezone            = local.lab.timezone
   autostart           = var.vm_autostart
   running             = var.vm_running
   wait_for_ip         = var.wait_for_ip
@@ -180,12 +208,12 @@ module "workers" {
   memory_mib          = each.value.memory_mib
   disk_gib            = each.value.disk_gib
   network_name        = libvirt_network.k8s.name
-  network_cidr        = var.network_cidr
+  network_cidr        = local.lab.vm_network_cidr
   ipv4_address        = each.value.ip
   mac_address         = each.value.mac
-  admin_username      = var.admin_username
-  ssh_authorized_keys = var.ssh_authorized_keys
-  timezone            = var.timezone
+  admin_username      = local.lab.admin_username
+  ssh_authorized_keys = local.lab.ssh_authorized_keys
+  timezone            = local.lab.timezone
   autostart           = var.vm_autostart
   running             = var.vm_running
   wait_for_ip         = var.wait_for_ip

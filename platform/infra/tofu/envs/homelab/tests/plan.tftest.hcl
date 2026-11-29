@@ -2,9 +2,7 @@
 mock_provider "libvirt" {}
 
 variables {
-  ssh_authorized_keys       = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOfflineTestKeyOnly test@example"]
-  ubuntu_cloud_image_serial = "20261108"
-  ubuntu_cloud_image_path   = "/tmp/homelab-test/ubuntu-26.04-server-cloudimg-amd64.img"
+  lab_file = "testdata/lab.json"
 }
 
 run "default_topology_renders_expected_cloud_init" {
@@ -16,8 +14,8 @@ run "default_topology_renders_expected_cloud_init" {
   }
 
   assert {
-    condition     = yamldecode(module.control_plane.cloud_init_user_data).users[0].name == "wand"
-    error_message = "user-data must provision the administrative user 'wand'."
+    condition     = yamldecode(module.control_plane.cloud_init_user_data).users[0].name == jsondecode(file(var.lab_file)).admin_username
+    error_message = "user-data must provision the administrative user from lab JSON."
   }
 
   assert {

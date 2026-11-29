@@ -1,3 +1,3 @@
 provider "libvirt" {
-  uri = var.libvirt_uri
+  uri = local.lab.libvirt_uri
 }

@@ -54,7 +54,8 @@ It is not a production platform. It also does not contain solutions to exam task
 │   ├── inventory.md        # Historical verified hardware vs. pending post-install assumptions
 │   ├── recovery.md         # Rollback, lockout recovery, VM snapshot, and reset runbooks
 │   └── roadmap.md          # Phased implementation roadmap and readiness gates
-├── installer/autoinstall/  # Ubuntu autoinstall profile for the host reinstallation
+├── lab.env.example         # The only file an operator copies and edits
+├── installer/autoinstall/  # Ubuntu autoinstall profile; scripts/lab.sh renders user-data.yaml
 ├── platform/infra/         # Infrastructure as Code
 │   ├── ansible/            # Host foundation, preflight and Kubernetes node configuration management
 │   │   ├── inventories/    # Environment inventory and group variables
@@ -63,7 +64,7 @@ It is not a production platform. It also does not contain solutions to exam task
 │   └── tofu/               # Declarative KVM/libvirt VM provisioning (dmacvicar/libvirt v0.9.x)
 │       ├── envs/homelab/   # Homelab environment root module, budget guardrails, outputs
 │       └── modules/libvirt_vm/ # Reusable VM + thin QCOW2 + Cloud-Init v2 module
-└── scripts/                # Offline quality gate, read-only preflight gate, toolchain and image fetch
+└── scripts/                # lab.sh entrypoint, offline quality gate, preflight gate, toolchain and image fetch
 ```
 
 ## Key Documentation
@@ -75,6 +76,20 @@ It is not a production platform. It also does not contain solutions to exam task
 5. [Architecture Decision Records (ADRs)](docs/adr/README.md)
 6. [Deployment & Integration Gate Runbook](docs/deployment.md)
 7. [Recovery & Reset Runbook](docs/recovery.md)
+
+## Install
+
+Copy three values and run one script. It renders every other local file, writes `~/.ssh/config.d/lab.conf`, and stops with the USB step when the hypervisor is not reachable yet. Run it again after the machine boots.
+
+```bash
+cp lab.env.example lab.env
+# set ADMIN_USERNAME, HYPERVISOR_HOSTNAME and HOST_IP
+./scripts/lab.sh
+```
+
+`HYPERVISOR_HOSTNAME` must be free on the LAN (DHCP and `~/.ssh/config`). Internal addresses default to `10.20.0.0/24` (control plane `.11`, workers from `.21`), pod `10.244.0.0/16` and service `10.96.0.0/12`. Override them in the same `lab.env` before the first apply. The script asks before Ansible and before OpenTofu. `kubeadm init` and `join` stay manual.
+
+Details of each phase: [`docs/deployment.md`](docs/deployment.md).
 
 ## Quick Offline Validation (WSL2 / Linux)
 
@@ -88,50 +103,14 @@ tofu -chdir=platform/infra/tofu/envs/homelab init -backend=false
 bash scripts/validate-offline.sh --strict
 ```
 
-## Getting Started: Deploying the Lab
+## Getting Started
 
-Read [`docs/deployment.md`](docs/deployment.md) before the first run. It holds the full runbook, including the read-only Integration Gate. The steps below are the short form.
+The install path is [Install](#install) above. [`docs/deployment.md`](docs/deployment.md) is the runbook the script follows: Integration Gate, host foundation, VM provisioning, node packages, then manual `kubeadm`.
 
 **Prerequisites**
 - A Linux host with Intel VT-x enabled in the UEFI/BIOS (`/dev/kvm` present).
-- A management workstation with WSL2 (Ubuntu) and SSH key login to the host.
-- An SSH alias `homelab` in `~/.ssh/config` on the workstation (see `docs/deployment.md` §1.3).
-
-**Procedure**
-
-Run every step with `--check`/`plan` first, review the output, and apply only afterwards.
-
-1. **Validate the repository offline** (no host access needed): see *Quick Offline Validation* above.
-2. **Set environment-specific values** (gitignored, never committed):
-   ```bash
-   cp platform/infra/ansible/inventories/homelab/host_vars/homelab.yml.example \
-      platform/infra/ansible/inventories/homelab/host_vars/homelab.yml
-   # edit ssh_firewall_ssh_source_cidr to your LAN
-   ```
-3. **Host foundation (Ansible, Phase 1):**
-   ```bash
-   cd platform/infra/ansible
-   ansible-playbook playbooks/host-foundation.yml --check --diff --ask-become-pass
-   ansible-playbook playbooks/host-foundation.yml --diff --ask-become-pass
-   ```
-4. **VM images and provisioning (OpenTofu, Phase 2):**
-   ```bash
-   bash scripts/fetch-cloud-image.sh 20261108
-   cp platform/infra/tofu/envs/homelab/terraform.tfvars.example platform/infra/tofu/envs/homelab/terraform.tfvars
-   # add your SSH public key and the image path printed above
-   tofu -chdir=platform/infra/tofu/envs/homelab init
-   tofu -chdir=platform/infra/tofu/envs/homelab plan -out=homelab.tfplan
-   tofu -chdir=platform/infra/tofu/envs/homelab apply homelab.tfplan
-   ```
-5. **Kubernetes node prerequisites (Ansible, Phase 3):**
-   ```bash
-   cd platform/infra/ansible
-   ansible-playbook playbooks/k8s-nodes.yml --check --diff --ask-become-pass
-   ansible-playbook playbooks/k8s-nodes.yml --diff --ask-become-pass
-   ```
-6. **Cluster bootstrap (manual, not automated):** `kubeadm init` on `k8s-cp-01`, the CNI (Cilium, see [ADR-0006](docs/adr/0006-cilium-cni-plugin.md)), then `kubeadm join` on `k8s-wk-01`. The exercise steps are the practice itself.
-
-Changes to the host or the VMs are applied only after a dry run and an explicit decision by the maintainer.
+- A management workstation with WSL2 (Ubuntu). `./scripts/lab.sh` creates an SSH key when `~/.ssh/id_ed25519` is missing and writes the SSH client config.
+- `bash scripts/install-dev-toolchain.sh` once, so `tofu` and `ansible-playbook` are on `PATH`.
 
 ## License
 

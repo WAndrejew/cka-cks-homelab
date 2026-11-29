@@ -2,6 +2,15 @@
 # Read-only prerequisites that must hold BEFORE any host change.
 # Conditions that the foundation roles establish themselves (/dev/kvm, headless memory)
 # are verified afterwards in post_foundation.yml.
+- name: Assert the administrative username parameter is set
+  ansible.builtin.assert:
+    that:
+      - homelab_admin_user is match('^[a-z_][a-z0-9_-]{0,31}$')
+    fail_msg: >-
+      ADMIN_USERNAME in lab.env must be a Linux account name.
+      Run ./scripts/lab.sh render after changing it.
+    quiet: true
+
 - name: Verify target operating system is Ubuntu 26.04 LTS
   ansible.builtin.assert:
     that:

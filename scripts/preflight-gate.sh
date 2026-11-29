@@ -16,11 +16,29 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CIDR_CHECK="${REPO_ROOT}/platform/infra/ansible/roles/host_preflight/files/check_cidr_overlap.py"
 
-TARGET_HOST="${HOMELAB_SSH_HOST:-homelab}"
-VM_BRIDGE="${HOMELAB_VM_BRIDGE:-virbr-k8s}"
-VM_CIDR="${HOMELAB_VM_CIDR:-10.20.0.0/24}"
-POD_CIDR="${HOMELAB_POD_CIDR:-10.244.0.0/16}"
-SERVICE_CIDR="${HOMELAB_SERVICE_CIDR:-10.96.0.0/12}"
+LAB_JSON="${REPO_ROOT}/platform/config/lab.generated.json"
+if [[ -f "${LAB_JSON}" ]]; then
+    mapfile -t LAB_FIELDS < <(python3 - "${LAB_JSON}" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+for key in ("ssh_alias", "libvirt_bridge", "vm_network_cidr", "kubernetes_pod_cidr", "kubernetes_service_cidr"):
+    print(data[key])
+PY
+)
+    TARGET_HOST="${HOMELAB_SSH_HOST:-${LAB_FIELDS[0]}}"
+    VM_BRIDGE="${HOMELAB_VM_BRIDGE:-${LAB_FIELDS[1]}}"
+    VM_CIDR="${HOMELAB_VM_CIDR:-${LAB_FIELDS[2]}}"
+    POD_CIDR="${HOMELAB_POD_CIDR:-${LAB_FIELDS[3]}}"
+    SERVICE_CIDR="${HOMELAB_SERVICE_CIDR:-${LAB_FIELDS[4]}}"
+else
+    TARGET_HOST="${HOMELAB_SSH_HOST:-homelab}"
+    VM_BRIDGE="${HOMELAB_VM_BRIDGE:-virbr-k8s}"
+    VM_CIDR="${HOMELAB_VM_CIDR:-10.20.0.0/24}"
+    POD_CIDR="${HOMELAB_POD_CIDR:-10.244.0.0/16}"
+    SERVICE_CIDR="${HOMELAB_SERVICE_CIDR:-10.96.0.0/12}"
+fi
 MIN_TOTAL_MEM_MIB="${HOMELAB_MIN_TOTAL_MEM_MIB:-7000}"
 MIN_AVAIL_MEM_MIB="${HOMELAB_MIN_AVAIL_MEM_MIB:-5200}"
 MIN_FREE_DISK_GIB="${HOMELAB_MIN_FREE_DISK_GIB:-80}"

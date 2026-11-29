@@ -8,10 +8,14 @@ host_preflight_min_memory_mb: 7000
 host_preflight_min_available_memory_mb: 5200
 host_preflight_min_storage_free_gb: 80
 
+ansible_user: "{{ lab.admin_username }}"
+ansible_host: "{{ lab.ssh_alias }}"
+host_preflight_expected_hostname: "{{ lab.hypervisor_hostname }}"
+
 common_timezone: "{{ homelab_timezone }}"
 
-# Storage pool backing directory on the NVMe SSD (must match OpenTofu `pool_path`)
-kvm_libvirt_pool_dir: /var/lib/libvirt/pools/homelab
+# Storage pool backing directory on the NVMe SSD (same path OpenTofu uses).
+kvm_libvirt_pool_dir: "{{ lab.libvirt_pool_path }}"
 
 # Host-only compressed RAM safety swap (strictly disabled inside Kubernetes VMs)
 common_zram_enabled: true
@@ -21,10 +25,6 @@ common_vm_swappiness: 10
 # Headless server operation
 headless_default_target: multi-user.target
 headless_stop_display_manager: true
-
-# The administrative SSH source network (`ssh_firewall_ssh_source_cidr`) is environment-specific
-# and not stored in Git. Set it in the gitignored `host_vars/homelab.yml`
-# (template: `host_vars/homelab.yml.example`).
 
 # Laptop lid and sleep inhibition
 power_management_ignore_lid_switch: true

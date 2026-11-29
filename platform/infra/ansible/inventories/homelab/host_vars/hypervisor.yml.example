@@ -1,0 +1,4 @@
+---
+# Optional. ./scripts/lab.sh sets ssh_firewall_ssh_source_cidr from lab.env.
+# Copy to hypervisor.yml only to override that CIDR for the inventory host "hypervisor".
+# ssh_firewall_ssh_source_cidr: 192.168.178.0/24

@@ -1,0 +1,4 @@
+---
+ansible_user: "{{ lab.admin_username }}"
+ansible_host: "{{ lab.control_plane.ipv4 }}"
+ansible_ssh_common_args: "-o ProxyJump={{ lab.ssh_alias }}"

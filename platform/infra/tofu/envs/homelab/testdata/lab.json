@@ -1,0 +1,60 @@
+{
+  "admin_username": "labadmin",
+  "hypervisor_hostname": "hypervisor-host",
+  "ssh_alias": "hypervisor-host",
+  "ssh_identity_file": "/home/wand/.ssh/id_ed25519",
+  "host_ip": "192.0.2.10",
+  "lan_cidr": "192.0.2.0/24",
+  "timezone": "Europe/Berlin",
+  "vm_network_cidr": "10.20.0.0/24",
+  "vm_gateway": "10.20.0.1",
+  "dhcp_host_start": 100,
+  "dhcp_host_end": 199,
+  "dhcp_range_start": "10.20.0.100",
+  "dhcp_range_end": "10.20.0.199",
+  "libvirt_pool_name": "hypervisor-host",
+  "libvirt_pool_path": "/var/lib/libvirt/pools/hypervisor-host",
+  "libvirt_network_name": "k8s-hypervisor-host",
+  "libvirt_bridge": "virbr-k8s",
+  "vm_dns_domain": "hypervisor-host.internal",
+  "libvirt_uri": "qemu+sshcmd://labadmin@hypervisor-host/system",
+  "vm_name_prefix": "k8s",
+  "kubernetes_pod_cidr": "10.244.0.0/16",
+  "kubernetes_service_cidr": "10.96.0.0/12",
+  "ubuntu_cloud_image_serial": "20261108",
+  "ubuntu_cloud_image_path": "/tmp/homelab-test/ubuntu-26.04-server-cloudimg-amd64.img",
+  "ssh_authorized_keys": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOfflineTestKeyOnly test@example"
+  ],
+  "worker_count": 1,
+  "control_plane_vcpu": 2,
+  "control_plane_memory_mib": 2560,
+  "control_plane_disk_gib": 30,
+  "worker_vcpu": 2,
+  "worker_memory_mib": 2560,
+  "worker_disk_gib": 40,
+  "control_plane": {
+    "name": "k8s-cp-01",
+    "hostnum": 11,
+    "ipv4": "10.20.0.11",
+    "mac": "52:54:00:20:00:11"
+  },
+  "workers": [
+    {
+      "name": "k8s-wk-01",
+      "hostnum": 21,
+      "ipv4": "10.20.0.21",
+      "mac": "52:54:00:20:00:21"
+    },
+    {
+      "name": "k8s-wk-02",
+      "hostnum": 22,
+      "ipv4": "10.20.0.22",
+      "mac": "52:54:00:20:00:22"
+    }
+  ],
+  "active_nodes": [
+    "k8s-cp-01",
+    "k8s-wk-01"
+  ]
+}

@@ -1,6 +1,6 @@
 ---
-# Inventory-wide input (group_vars/all.yml): homelab_admin_user.
-kvm_libvirt_pool_dir: /var/lib/libvirt/pools/homelab
+# Inventory-wide inputs (group_vars): homelab_admin_user, lab.libvirt_pool_path.
+kvm_libvirt_pool_dir: "{{ lab.libvirt_pool_path }}"
 kvm_libvirt_packages:
   - qemu-system-x86
   - qemu-utils

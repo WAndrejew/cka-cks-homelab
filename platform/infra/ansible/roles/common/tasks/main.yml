@@ -16,11 +16,11 @@
     enabled: true
     state: started
 
-- name: Ensure 127.0.1.1 entry in /etc/hosts matches inventory hostname
+- name: Ensure 127.0.1.1 entry in /etc/hosts matches the hypervisor hostname
   ansible.builtin.lineinfile:
     path: /etc/hosts
     regexp: '^127\.0\.1\.1\s+'
-    line: "127.0.1.1 {{ inventory_hostname }}"
+    line: "127.0.1.1 {{ lab.hypervisor_hostname }}"
     owner: root
     group: root
     mode: "0644"

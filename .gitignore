@@ -12,6 +12,10 @@ Desktop.ini
 .env
 .env.*
 !.env.example
+/lab.env
+/platform/config/lab.generated.json
+/installer/autoinstall/user-data.yaml
+/platform/infra/ansible/inventories/*/zz-workers.yml
 *.pem
 *.key
 *.crt

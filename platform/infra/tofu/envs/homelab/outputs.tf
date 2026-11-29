@@ -2,10 +2,10 @@ output "network_summary" {
   description = "Provisioned libvirt NAT network metadata."
   value = {
     name       = libvirt_network.k8s.name
-    bridge     = var.network_bridge_name
-    cidr       = var.network_cidr
+    bridge     = local.lab.libvirt_bridge
+    cidr       = local.lab.vm_network_cidr
     gateway    = local.gateway_ip
-    dns_domain = var.dns_domain
+    dns_domain = local.lab.vm_dns_domain
   }
 }
 
@@ -13,7 +13,7 @@ output "storage_pool" {
   description = "Provisioned libvirt storage pool metadata."
   value = {
     name = libvirt_pool.homelab.name
-    path = var.pool_path
+    path = local.lab.libvirt_pool_path
     uuid = libvirt_pool.homelab.uuid
   }
 }
@@ -51,7 +51,7 @@ output "workers" {
 output "resource_budget_summary" {
   description = "Aggregated VM compute, memory, and thin-provisioned disk allocations."
   value = {
-    node_count             = 1 + var.worker_count
+    node_count             = 1 + local.worker_count
     total_vcpu             = local.total_vm_vcpu
     total_memory_mib       = local.total_vm_memory_mib
     max_allowed_memory_mib = var.max_total_vm_memory_mib
@@ -60,14 +60,14 @@ output "resource_budget_summary" {
 }
 
 output "ssh_proxyjump_examples" {
-  description = "Convenience SSH commands from the WSL2 workstation via ProxyJump homelab."
+  description = "Convenience SSH commands from the workstation via the lab.env SSH alias."
   value = merge(
     {
-      (module.control_plane.name) = "ssh -J homelab ${var.admin_username}@${module.control_plane.ipv4_address}"
+      (module.control_plane.name) = "ssh -J ${local.lab.ssh_alias} ${local.lab.admin_username}@${module.control_plane.ipv4_address}"
     },
     {
       for name, worker in module.workers :
-      name => "ssh -J homelab ${var.admin_username}@${worker.ipv4_address}"
+      name => "ssh -J ${local.lab.ssh_alias} ${local.lab.admin_username}@${worker.ipv4_address}"
     }
   )
 }

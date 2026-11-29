@@ -69,7 +69,7 @@ Facts below were observed on `homelab` after `host-foundation.yml` was applied. 
 | Time synchronization | `chrony` enabled and active (`systemd-timesyncd` not present) | `systemctl is-active chrony` |
 | Reboot | Not required (no `/var/run/reboot-required`) | file check |
 | Pool directories | `/var/lib/libvirt/pools` `0755`; `/var/lib/libvirt/pools/homelab` `0711`, both `root:root` | `ls -ld` |
-| libvirt | `libvirtd` enabled and active; `virsh -c qemu:///system` works; `wand` member of `libvirt` and `kvm` (effective in new sessions) | `systemctl`, `virsh`, `id wand` |
+| libvirt | `libvirtd` enabled and active; `virsh -c qemu:///system` works; the administrative user is a member of `libvirt` and `kvm` (effective in new sessions) | `systemctl`, `virsh`, `id` |
 | libvirt networks | No libvirt network defined (`default` removed); `virbr0` gone; `virbr-k8s` not yet created (OpenTofu, Phase 2) | `virsh net-list --all`, `ip -br addr` |
 | Host network | `wlp63s0` `<HOMELAB_LAN_IP>/24`; default gateway `<LAN_GATEWAY>` | `ip -4 -br addr`, `ip route` |
 | Wi-Fi power save | `wifi.powersave=2` (disabled) via `/etc/NetworkManager/conf.d/zz-homelab-wifi-powersave.conf`; runtime `Power save: off` on `wlp63s0` (2026-11-28) | `iw dev wlp63s0 get power_save`; `NetworkManager --print-config` |
@@ -94,7 +94,7 @@ Facts below were observed after `tofu apply` and the VM checks. Items marked *pe
 | Guest egress | HTTP 200 from `https://ubuntu.com` via NAT on both VMs | `curl -4` |
 | Guest DNS | `ubuntu.com` resolves on both VMs | `getent hosts` |
 | VM-to-VM | `10.20.0.11` -> `10.20.0.21`, 0 % loss | `ping -c 3` |
-| SSH access | `ssh -J homelab wand@10.20.0.11` and `.21` work with key login | `ssh -o BatchMode=yes` |
+| SSH access | `ssh -J <ssh_alias> <admin_username>@10.20.0.11` and `.21` work with key login | `ssh -o BatchMode=yes` |
 | SSH host keys (guests) | fingerprints recorded locally and not published; accepted on first connect, not compared with the console | `ssh-keygen -lf` on each VM |
 | Host AppArmor | Local override `/etc/apparmor.d/local/abstractions/libvirt-qemu` allows `/var/lib/libvirt/pools/homelab/**` (`rwk`) | `ansible kvm_libvirt` |
 

@@ -8,7 +8,7 @@ This document defines operational recovery procedures for physical host lockouts
 
 Although `platform/infra/ansible/roles/ssh_firewall` proves key login over an independent connection, validates the merged `sshd` configuration, asserts effective values, rolls back the drop-in automatically on failure, and inserts `ufw allow 22/tcp` before enabling UFW, the physical laptop chassis (`Lenovo Yoga 720-13IKB`) provides immediate local console recovery if Wi-Fi or firewall changes ever interrupt SSH:
 
-1. Open the laptop lid to access the local `tty1` text console (`Ctrl+Alt+F1` or `Ctrl+Alt+F2` in `multi-user.target`) and log in locally as `wand`.
+1. Open the laptop lid to access the local `tty1` text console (`Ctrl+Alt+F1` or `Ctrl+Alt+F2` in `multi-user.target`) and log in locally as the administrative user from `lab.env`.
 2. **Inspect & Roll Back UFW:**
 
    ```bash

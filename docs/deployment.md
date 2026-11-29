@@ -2,6 +2,20 @@
 
 > **Execution Gate Policy:** Do **not** execute any live Ansible playbook or OpenTofu apply until the physical Ubuntu 26.04.1 LTS reinstallation completes, every check in Section 2 passes, and explicit user approval is granted.
 
+## Start here
+
+```bash
+cp lab.env.example lab.env
+# ADMIN_USERNAME, HYPERVISOR_HOSTNAME, HOST_IP
+./scripts/lab.sh
+```
+
+`./scripts/lab.sh` renders `platform/config/lab.generated.json` (read by Ansible and OpenTofu), `installer/autoinstall/user-data.yaml`, and `~/.ssh/config.d/lab.conf`. The SSH alias defaults to `HYPERVISOR_HOSTNAME`. `LAN_CIDR` defaults to the `/24` of `HOST_IP`. Guest addresses default to `10.20.0.0/24` (control plane host 11, workers from host 21); pod and service CIDRs default to `10.244.0.0/16` and `10.96.0.0/12`. Set the optional keys in `lab.env` to change them, then re-run the script.
+
+When the hypervisor is down, the script prints the USB step and exits. Boot the autoinstall media, reserve `HOST_IP` on the router, accept the SSH host key after comparing it with the console, and run `./scripts/lab.sh` again. It asks before Ansible, before OpenTofu, and before the node-package playbook. `kubeadm init` and `join` are printed and not run.
+
+`./scripts/lab.sh render` rewrites the generated files and does not connect to the host.
+
 ---
 
 ## 1. Management Workstation Prerequisites (WSL2 Ubuntu)
@@ -42,24 +56,24 @@ export PATH="${HOME}/.local/bin:${PATH}"
 
 ### 1.3 SSH Client Alias (`~/.ssh/config` in WSL2)
 
-`homelab` uses a fixed LAN address (`<HOMELAB_LAN_IP>`) via a router DHCP reservation (environment-specific, not stored in Git; re-verify after the reinstall). Configure `~/.ssh/config` in WSL2 (permissions `0600`):
+The hypervisor address is `HOST_IP` from `lab.env`, reserved on the router. `./scripts/lab.sh` writes `~/.ssh/config.d/lab.conf` (mode `0600`) and adds `Include config.d/*.conf` to `~/.ssh/config` when that line is missing. The guest `Host` pattern follows `VM_NETWORK_CIDR` (the default pattern is `10.20.0.*`):
 
 ```sshconfig
-Host homelab
-    HostName <HOMELAB_LAN_IP>
-    User wand
+Host <ssh_alias>
+    HostName <HOST_IP>
+    User <ADMIN_USERNAME>
     IdentityFile ~/.ssh/id_ed25519
     IdentitiesOnly yes
     ServerAliveInterval 30
 
 Host 10.20.0.*
-    User wand
-    ProxyJump homelab
+    User <ADMIN_USERNAME>
+    ProxyJump <ssh_alias>
     IdentityFile ~/.ssh/id_ed25519
     IdentitiesOnly yes
 ```
 
-**Host key after reinstall:** the reinstall generates new SSH host keys. Read the fingerprint on the local console (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), remove the stale entry (`ssh-keygen -R <HOMELAB_LAN_IP>`), and accept the new key only if the fingerprints match.
+**Host key after reinstall:** the reinstall generates new SSH host keys. Read the fingerprint on the local console (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), remove the stale entry (`ssh-keygen -R <HOST_IP>`), and accept the new key only if the fingerprints match.
 
 ### 1.4 Strict Offline Repository Validation
 
@@ -102,14 +116,11 @@ Once Ubuntu 26.04.1 LTS is freshly installed across the entire 256 GB (`238.5 Gi
 
 1. **Dry-Run (`--check --diff`) First:**
 
-   Precondition: create the gitignored host variables file from the template. The `ssh_firewall` role refuses to run without a valid `ssh_firewall_ssh_source_cidr`.
+   `./scripts/lab.sh` runs this playbook after confirmation. The manual form, from a shell that already has `platform/config/lab.generated.json`:
 
    ```bash
-   cp platform/infra/ansible/inventories/homelab/host_vars/homelab.yml.example \
-      platform/infra/ansible/inventories/homelab/host_vars/homelab.yml
-   # set ssh_firewall_ssh_source_cidr to your LAN CIDR
-   cd platform/infra/ansible
-   ansible-playbook playbooks/host-foundation.yml --check --diff --ask-become-pass
+   export ANSIBLE_CONFIG=platform/infra/ansible/ansible.cfg
+   ansible-playbook platform/infra/ansible/playbooks/host-foundation.yml --check --diff --ask-become-pass
    ```
 
    Check-mode limitations on a fresh host: packages are not installed, so tasks depending on them (libvirt group membership, `/dev/kvm` and `virsh` assertions, post-foundation memory check) are skipped. The SSH key-login test from the control node runs in check mode as well.
@@ -124,18 +135,18 @@ Once Ubuntu 26.04.1 LTS is freshly installed across the entire 256 GB (`238.5 Gi
    SSH safety sequence in `ssh_firewall`: independent key login test (`ControlPath=none`) → drop-in with backup → merged `sshd -t` → effective `sshd -T` assertion → automatic rollback on failure → reload → second key login test → UFW rules → UFW enable.
 
 3. **Post-Apply Verification (Do Not Close Existing SSH Session First):**
-   - Open a **second** WSL2 terminal and verify `ssh homelab` still connects cleanly.
-   - Verify firewall state: `ssh homelab "sudo ufw status verbose"`.
+   - Open a **second** WSL2 terminal and verify `ssh <ssh_alias>` still connects cleanly.
+   - Verify firewall state: `ssh <ssh_alias> "sudo ufw status verbose"`.
    - Verify libvirt and KVM (`virsh` is not required in WSL2; `qemu+sshcmd://` is a provider-only transport and is not valid for `virsh`):
 
      ```bash
-     ssh homelab "virsh -c qemu:///system version && virsh -c qemu:///system nodeinfo"
+     ssh <ssh_alias> "virsh -c qemu:///system version && virsh -c qemu:///system nodeinfo"
      ```
 
    - Verify host `zram` safety swap and headless boot target:
 
      ```bash
-     ssh homelab "systemctl get-default && swapon --show && free -m"
+     ssh <ssh_alias> "systemctl get-default && swapon --show && free -m"
      ```
 
 ---
@@ -150,15 +161,7 @@ Once Ubuntu 26.04.1 LTS is freshly installed across the entire 256 GB (`238.5 Gi
 
    The script downloads `release-<serial>` from `cloud-images.ubuntu.com/releases/resolute/`, verifies `SHA256SUMS.gpg` with `/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg`, checks the image hash, and prints the local path. The provider reads `ubuntu_cloud_image_path` **on the OpenTofu runner** and uploads it into the pool; hypervisor-local paths do not work over `qemu+sshcmd://`.
 
-2. **Prepare Variables (`terraform.tfvars`, gitignored):**
-
-   ```bash
-   cp platform/infra/tofu/envs/homelab/terraform.tfvars.example platform/infra/tofu/envs/homelab/terraform.tfvars
-   ```
-
-   Set your SSH public key, `ubuntu_cloud_image_serial`, and `ubuntu_cloud_image_path`.
-
-3. **Plan:**
+2. **Plan** (`./scripts/lab.sh` runs init, plan and apply after confirmation; OpenTofu reads `platform/config/lab.generated.json`):
 
    ```bash
    tofu -chdir=platform/infra/tofu/envs/homelab init
@@ -167,7 +170,7 @@ Once Ubuntu 26.04.1 LTS is freshly installed across the entire 256 GB (`238.5 Gi
 
    Verify the `resource_budget_summary` output (`2` VMs, `4` vCPUs, `5120 MiB` RAM within the `5632 MiB` guardrail).
 
-4. **Apply Plan (Requires User Approval):**
+3. **Apply Plan (Requires User Approval):**
 
    ```bash
    tofu -chdir=platform/infra/tofu/envs/homelab apply homelab.tfplan
@@ -175,14 +178,14 @@ Once Ubuntu 26.04.1 LTS is freshly installed across the entire 256 GB (`238.5 Gi
 
    VM addresses come from the libvirt DHCP reservations (`k8s-cp-01` → `10.20.0.11`, `k8s-wk-01` → `10.20.0.21`); `wait_for_ip` waits for that lease (`source = "lease"`). A second `tofu plan` must report no changes.
 
-5. **Verify Provisioned VMs & Cloud-Init Completion:**
+4. **Verify Provisioned VMs & Cloud-Init Completion:**
 
    ```bash
-   ssh -J homelab wand@10.20.0.11 "cloud-init status --wait && hostnamectl && free -m && swapon --show"
-   ssh -J homelab wand@10.20.0.21 "cloud-init status --wait && hostnamectl && free -m && swapon --show"
+   ssh -J <ssh_alias> <ADMIN_USERNAME>@<control-plane-ip> "cloud-init status --wait && hostnamectl && free -m && swapon --show"
+   ssh -J <ssh_alias> <ADMIN_USERNAME>@<worker-ip> "cloud-init status --wait && hostnamectl && free -m && swapon --show"
    ```
 
-   Confirm `swapon --show` returns **empty output** inside both guest VMs while `ssh homelab free -m` shows healthy host memory headroom (`>= 1.2 GiB` available).
+   Confirm `swapon --show` returns **empty output** inside both guest VMs while `ssh <ssh_alias> free -m` shows healthy host memory headroom (`>= 1.2 GiB` available).
 
 ---
 
@@ -190,15 +193,15 @@ Once Ubuntu 26.04.1 LTS is freshly installed across the entire 256 GB (`238.5 Gi
 
 Because physical host RAM is `7.5 GiB`, setting `worker_count = 2` without adjusting per-VM memory intentionally fails OpenTofu's `max_total_vm_memory_mib` precondition (covered by `tofu test`).
 
-When practicing two-worker scheduling, `cordon`/`drain`, or topology-spread drills, adjust `platform/infra/tofu/envs/homelab/terraform.tfvars` explicitly:
+When practicing two-worker scheduling, `cordon`/`drain`, or topology-spread drills, set these keys in `lab.env` and re-run `./scripts/lab.sh render`, then plan and apply:
 
-```hcl
-worker_count             = 2
-control_plane_memory_mib = 2048
-worker_memory_mib        = 1792
+```bash
+WORKER_COUNT=2
+CONTROL_PLANE_MEMORY_MIB=2048
+WORKER_MEMORY_MIB=1792
 ```
 
-Run `tofu plan` and `tofu apply` (restarts existing VMs with resized memory and provisions `k8s-wk-02` at `10.20.0.22`).
+That restarts existing VMs with resized memory and provisions `k8s-wk-02` at host number `WORKER_HOSTNUM_BASE + 1` (default `10.20.0.22`).
 
 ---
 

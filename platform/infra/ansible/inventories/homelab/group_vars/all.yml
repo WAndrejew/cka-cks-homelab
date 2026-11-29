@@ -1,16 +1,13 @@
 ---
-# Global defaults shared across inventory groups (no secrets stored here)
-homelab_admin_user: wand
-homelab_timezone: Europe/Berlin
-
-# Planned network parameters (pending Integration Gate collision checks)
-# Must match OpenTofu `network_bridge_name` and `network_cidr` in platform/infra/tofu/envs/homelab.
-homelab_vm_bridge_name: virbr-k8s
-homelab_vm_network_cidr: 10.20.0.0/24
-homelab_vm_network_gateway: 10.20.0.1
-homelab_vm_dns_domain: homelab.internal
-
-# Target Kubernetes certification version candidate (Linux Foundation CKA/CKS Nov 2026)
-kubernetes_minor_version: "1.37"
-kubernetes_pod_cidr: 10.244.0.0/16
-kubernetes_service_cidr: 10.96.0.0/12
+# Rendered by scripts/lab.sh from lab.env. Both Ansible and OpenTofu read this file.
+lab_file: "{{ inventory_dir ~ '/../../../../config/lab.generated.json' }}"
+lab: "{{ lookup('ansible.builtin.file', lab_file) | from_json }}"
+homelab_admin_user: "{{ lab.admin_username }}"
+homelab_timezone: "{{ lab.timezone }}"
+homelab_vm_bridge_name: "{{ lab.libvirt_bridge }}"
+homelab_vm_network_cidr: "{{ lab.vm_network_cidr }}"
+homelab_vm_network_gateway: "{{ lab.vm_gateway }}"
+homelab_vm_dns_domain: "{{ lab.vm_dns_domain }}"
+kubernetes_pod_cidr: "{{ lab.kubernetes_pod_cidr }}"
+kubernetes_service_cidr: "{{ lab.kubernetes_service_cidr }}"
+ssh_firewall_ssh_source_cidr: "{{ lab.lan_cidr }}"

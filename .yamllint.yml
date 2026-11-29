@@ -12,6 +12,7 @@ ignore: |
   # cloud-init requires the exact header "#cloud-config" as the first line, which yamllint
   # reports as a comment-spacing warning. The file is validated with a YAML parser instead.
   installer/autoinstall/user-data.yaml
+  installer/autoinstall/user-data.yaml.example
   facts_cache/
   tmp/
   dist/
