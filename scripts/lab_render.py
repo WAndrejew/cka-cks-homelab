@@ -423,6 +423,78 @@ autoinstall:
 """
 
 
+GUEST_SSH_FILES = ("k8scp.conf", "k8swk.conf", "k8swk-02.conf")
+WORKER_SSH_ALIASES = ("k8swk", "k8swk-02")
+
+
+def ssh_host_block(lab: dict[str, object], aliases: list[str], address: str) -> str:
+    names: list[str] = []
+    for alias in aliases:
+        if alias not in names:
+            names.append(alias)
+    if not names:
+        fail("SSH host block needs an alias")
+    return (
+        f"Host {' '.join(names)}\n"
+        f"    HostName {address}\n"
+        f"    User {lab['admin_username']}\n"
+        f"    ProxyJump {lab['ssh_alias']}\n"
+        f"    IdentityFile {lab['ssh_identity_file']}\n"
+        "    IdentitiesOnly yes\n"
+    )
+
+
+def guest_ssh_documents(lab: dict[str, object]) -> dict[str, str]:
+    control = lab["control_plane"]
+    workers = lab["workers"]
+    count = lab["worker_count"]
+    hypervisor_alias = lab["ssh_alias"]
+    if not isinstance(control, dict) or not isinstance(workers, list) or not isinstance(count, int):
+        fail("lab JSON is missing guest addresses")
+    if not isinstance(hypervisor_alias, str):
+        fail("lab JSON is missing the SSH alias")
+    if count > len(WORKER_SSH_ALIASES):
+        fail("worker_count exceeds the guest SSH alias list")
+
+    cp_name = control.get("name")
+    cp_ip = control.get("ipv4")
+    if not isinstance(cp_name, str) or not isinstance(cp_ip, str):
+        fail("lab JSON control plane is missing a name or address")
+    if hypervisor_alias in ("k8scp", cp_name):
+        fail(f"guest SSH alias collides with the hypervisor alias {hypervisor_alias}")
+
+    documents = {"k8scp.conf": ssh_host_block(lab, ["k8scp", cp_name], cp_ip)}
+    for index, worker in enumerate(workers[:count]):
+        if not isinstance(worker, dict):
+            fail("lab JSON worker is missing a name")
+        name = worker.get("name")
+        ip = worker.get("ipv4")
+        if not isinstance(name, str) or not isinstance(ip, str):
+            fail("lab JSON worker is missing a name or address")
+        short = WORKER_SSH_ALIASES[index]
+        if hypervisor_alias in (short, name):
+            fail(f"guest SSH alias collides with the hypervisor alias {hypervisor_alias}")
+        filename = "k8swk.conf" if index == 0 else f"k8swk-{index + 1:02d}.conf"
+        documents[filename] = ssh_host_block(lab, [short, name], ip)
+    return documents
+
+
+def write_guest_ssh_configs(directory: Path, lab: dict[str, object]) -> list[Path]:
+    directory.mkdir(parents=True, exist_ok=True)
+    documents = guest_ssh_documents(lab)
+    written: list[Path] = []
+    for name in GUEST_SSH_FILES:
+        path = directory / name
+        content = documents.get(name)
+        if content is None:
+            path.unlink(missing_ok=True)
+            continue
+        path.write_text(content, encoding="utf-8")
+        os.chmod(path, 0o600)
+        written.append(path)
+    return written
+
+
 def render_ssh_config(lab: dict[str, object]) -> str:
     network = IPv4Network(str(lab["vm_network_cidr"]))
     octets = str(network.network_address).split(".")
@@ -492,6 +564,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--user-data-out", type=Path)
     parser.add_argument("--password-hash")
     parser.add_argument("--ssh-config-out", type=Path)
+    parser.add_argument(
+        "--guest-ssh-dir",
+        type=Path,
+        help="write k8scp.conf and k8swk.conf into this directory",
+    )
     parser.add_argument("--inventory-out", type=Path, help="write the guest inventory snippet")
     return parser.parse_args()
 
@@ -533,6 +610,9 @@ def main() -> None:
         args.ssh_config_out.write_text(render_ssh_config(lab), encoding="utf-8")
         os.chmod(args.ssh_config_out, 0o600)
         print(args.ssh_config_out)
+    if args.guest_ssh_dir is not None:
+        for path in write_guest_ssh_configs(args.guest_ssh_dir, lab):
+            print(path)
     if args.inventory_out is not None:
         args.inventory_out.parent.mkdir(parents=True, exist_ok=True)
         args.inventory_out.write_text(render_guest_inventory(lab), encoding="utf-8")

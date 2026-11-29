@@ -13,7 +13,7 @@ Phase-by-phase commands and checks: [`deployment.md`](deployment.md).
 | Playbooks, roles, OpenTofu modules, `lab.env.example` | `lab.env` |
 | `installer/autoinstall/user-data.yaml.example` (placeholders only) | `installer/autoinstall/user-data.yaml` (password hash and public key, mode `0600`) |
 | | `platform/config/lab.generated.json` |
-| | `~/.ssh/config.d/lab.conf` |
+| | `~/.ssh/config.d/lab.conf`, `k8scp.conf`, `k8swk.conf` |
 | | OpenTofu state and `homelab.tfplan` under `platform/infra/tofu/envs/homelab/` |
 | | Ansible collections under `platform/infra/ansible/collections/` |
 | | Cloud image cache under `~/.cache/homelab/images/` |
@@ -94,7 +94,7 @@ export PATH="${HOME}/.local/bin:${PATH}"
 The script does the following, in order.
 
 1. Create `~/.ssh/id_ed25519` when that public key is missing (`SSH_IDENTITY_FILE` overrides the path).
-2. Render `platform/config/lab.generated.json` and `~/.ssh/config.d/lab.conf`, and add `Include config.d/*.conf` to `~/.ssh/config` when that line is absent.
+2. Render `platform/config/lab.generated.json` and `~/.ssh/config.d/lab.conf`, plus `k8scp.conf` and `k8swk.conf` for the guests. Add `Include config.d/*.conf` to `~/.ssh/config` when that line is absent. A second active worker is `k8swk-02.conf`.
 3. Ask for the administrator password when `installer/autoinstall/user-data.yaml` is missing or its username or hostname differ. It stores a SHA-512 hash only. The same password is the sudo password on the hypervisor. Guest VMs get passwordless sudo for this user ([ADR-0007](adr/0007-passwordless-sudo-on-lab-guests.md)).
 4. Stop when the SSH alias is not reachable. The message names the rendered `user-data.yaml` to place on Ubuntu autoinstall media. The installer sets the hostname, the user, key-only SSH, and the largest-disk layout. Keyboard layout in that profile is `us` / `altgr-intl`. Reserve `HOST_IP` on the router, compare the console host key with the key SSH offers, then run `./scripts/lab.sh` again.
 5. Run the read-only Integration Gate (`scripts/preflight-gate.sh`). The host must be Ubuntu 26.04 x86_64 with cgroup v2, VT-x, `/dev/kvm`, at least 7000 MiB total RAM, at least 5200 MiB available, at least 80 GiB free on `/var/lib`, a default route, DNS, and HTTPS egress. The SSH user must be in the `sudo` group.

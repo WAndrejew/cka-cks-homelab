@@ -14,7 +14,8 @@ ENV_FILE="${REPO_ROOT}/lab.env"
 JSON_FILE="${REPO_ROOT}/platform/config/lab.generated.json"
 USER_DATA="${REPO_ROOT}/installer/autoinstall/user-data.yaml"
 RENDER="${REPO_ROOT}/scripts/lab_render.py"
-SSH_DROPIN="${HOME}/.ssh/config.d/lab.conf"
+SSH_DIR="${HOME}/.ssh/config.d"
+SSH_DROPIN="${SSH_DIR}/lab.conf"
 ANSIBLE_CONFIG="${REPO_ROOT}/platform/infra/ansible/ansible.cfg"
 export ANSIBLE_CONFIG
 
@@ -184,7 +185,7 @@ render_config() {
     ensure_identity
     local guests_file="${REPO_ROOT}/platform/infra/ansible/inventories/homelab/zz-guests.yml"
     python3 "${RENDER}" --env "${ENV_FILE}" --json-out "${JSON_FILE}" --ssh-config-out "${SSH_DROPIN}" \
-        --inventory-out "${guests_file}" >/dev/null
+        --guest-ssh-dir "${SSH_DIR}" --inventory-out "${guests_file}" >/dev/null
     ensure_ssh_include
     rm -f "${REPO_ROOT}/platform/infra/ansible/inventories/homelab/zz-workers.yml"
     if ! user_data_current; then
@@ -194,6 +195,12 @@ render_config() {
     printf 'Rendered %s\n' "${JSON_FILE}"
     printf 'Rendered %s\n' "${USER_DATA}"
     printf 'Rendered %s\n' "${SSH_DROPIN}"
+    local guest_ssh
+    for guest_ssh in k8scp.conf k8swk.conf k8swk-02.conf; do
+        if [[ -f "${SSH_DIR}/${guest_ssh}" ]]; then
+            printf 'Rendered %s\n' "${SSH_DIR}/${guest_ssh}"
+        fi
+    done
     printf 'Rendered %s\n' "${guests_file}"
 }
 

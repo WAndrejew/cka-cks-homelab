@@ -90,7 +90,7 @@ Because `homelab` connects to the home LAN over Wi-Fi (`wlp63s0`) where 802.11 c
 ### Workstation Connectivity (`Windows / WSL2` → `VMs`)
 
 - **IaC Provisioning:** OpenTofu in WSL2 connects via the URI in `platform/config/lab.generated.json` (`qemu+sshcmd://<admin_username>@<ssh_alias>/system`). That URI is a `dmacvicar/libvirt` transport that uses the system `ssh` binary and `~/.ssh/config`. Ad-hoc `virsh` runs on the host (`ssh <ssh_alias> virsh -c qemu:///system ...`); `qemu+sshcmd://` is not a libvirt URI transport.
-- **Direct VM SSH:** OpenSSH `ProxyJump` through `<ssh_alias>` (`ssh -J <ssh_alias> <admin_username>@<guest-ip>`). `./scripts/lab.sh` writes `~/.ssh/config.d/lab.conf`.
+- **Direct VM SSH:** OpenSSH `ProxyJump` through `<ssh_alias>` (`ssh k8scp`, `ssh k8swk`, or `ssh -J <ssh_alias> <admin_username>@<guest-ip>`). `./scripts/lab.sh` writes `~/.ssh/config.d/lab.conf`, `k8scp.conf`, and `k8swk.conf`.
 - **Remote `kubectl` (Optional):** Reached via SSH local port forward (`ssh -L 6443:10.20.0.11:6443 homelab`) or directly from a shell session on `homelab` / `k8s-cp-01`.
 
 ---

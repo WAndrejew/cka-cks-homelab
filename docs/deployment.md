@@ -14,7 +14,7 @@ cp lab.env.example lab.env
 ./scripts/lab.sh
 ```
 
-`./scripts/lab.sh` renders `platform/config/lab.generated.json` (read by Ansible and OpenTofu), `installer/autoinstall/user-data.yaml`, and `~/.ssh/config.d/lab.conf`. The SSH alias defaults to `HYPERVISOR_HOSTNAME`. `LAN_CIDR` defaults to the `/24` of `HOST_IP`. Guest addresses default to `10.20.0.0/24` (control plane host 11, workers from host 21); pod and service CIDRs default to `10.244.0.0/16` and `10.96.0.0/12`. Set the optional keys in `lab.env` to change them, then re-run the script.
+`./scripts/lab.sh` renders `platform/config/lab.generated.json` (read by Ansible and OpenTofu), `installer/autoinstall/user-data.yaml`, and `~/.ssh/config.d/lab.conf` plus `k8scp.conf` and `k8swk.conf`. The SSH alias defaults to `HYPERVISOR_HOSTNAME`. `LAN_CIDR` defaults to the `/24` of `HOST_IP`. Guest addresses default to `10.20.0.0/24` (control plane host 11, workers from host 21); pod and service CIDRs default to `10.244.0.0/16` and `10.96.0.0/12`. Set the optional keys in `lab.env` to change them, then re-run the script.
 
 When the hypervisor is down, the script prints the USB step and exits. Boot the autoinstall media, reserve `HOST_IP` on the router, accept the SSH host key after comparing it with the console, and run `./scripts/lab.sh` again. It asks before Ansible, before OpenTofu, and before the node-package playbook. `kubeadm init` and `join` are printed and not run.
 
@@ -60,7 +60,7 @@ export PATH="${HOME}/.local/bin:${PATH}"
 
 ### 1.3 SSH Client Alias (`~/.ssh/config` in WSL2)
 
-The hypervisor address is `HOST_IP` from `lab.env`, reserved on the router. `./scripts/lab.sh` writes `~/.ssh/config.d/lab.conf` (mode `0600`) and adds `Include config.d/*.conf` to `~/.ssh/config` when that line is missing. The guest `Host` pattern follows `VM_NETWORK_CIDR` (the default pattern is `10.20.0.*`):
+The hypervisor address is `HOST_IP` from `lab.env`, reserved on the router. `./scripts/lab.sh` writes `~/.ssh/config.d/lab.conf`, `k8scp.conf`, and `k8swk.conf` (mode `0600`) and adds `Include config.d/*.conf` to `~/.ssh/config` when that line is missing. A second active worker is `k8swk-02.conf`. The guest `Host` pattern follows `VM_NETWORK_CIDR` (the default pattern is `10.20.0.*`):
 
 ```sshconfig
 Host <ssh_alias>
@@ -76,6 +76,8 @@ Host 10.20.0.*
     IdentityFile ~/.ssh/id_ed25519
     IdentitiesOnly yes
 ```
+
+`k8scp.conf` and `k8swk.conf` use the same user, identity file, and `ProxyJump`. `Host k8scp` also matches the control-plane VM name, and `Host k8swk` also matches the worker VM name. Addresses follow `CONTROL_PLANE_HOSTNUM` and `WORKER_HOSTNUM_BASE`.
 
 **Host key after reinstall:** the reinstall generates new SSH host keys. Read the fingerprint on the local console (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), remove the stale entry (`ssh-keygen -R <HOST_IP>`), and accept the new key only if the fingerprints match.
 

@@ -112,7 +112,7 @@ Details of each phase: [`docs/deployment.md`](docs/deployment.md).
 On each run the script does three things:
 
 1. Create `~/.ssh/id_ed25519` when that public key is missing. `SSH_IDENTITY_FILE` in `lab.env` overrides the path. Set it before the first render.
-2. Write `~/.ssh/config.d/lab.conf` with mode `0600`.
+2. Write `~/.ssh/config.d/lab.conf`, `k8scp.conf`, and `k8swk.conf` with mode `0600`. A second active worker is `k8swk-02.conf`. A worker file whose VM is no longer active is removed on the next render.
 3. Add `Include config.d/*.conf` to `~/.ssh/config` when that line is absent.
 
 `HYPERVISOR_HOSTNAME` is the SSH alias. The guest `Host` pattern is the first three octets of `VM_NETWORK_CIDR` (default `10.20.0.*`):
@@ -132,7 +132,25 @@ Host 10.20.0.*
     IdentitiesOnly yes
 ```
 
-After that include is present, `ssh <ssh_alias>` reaches the hypervisor and `ssh <ADMIN_USERNAME>@10.20.0.11` reaches a guest through `ProxyJump`. `ssh -J <ssh_alias> <ADMIN_USERNAME>@10.20.0.11` is the same path without the drop-in. OpenTofu uses `qemu+sshcmd://` and this client config.
+The same render writes one file per guest. Addresses come from `CONTROL_PLANE_HOSTNUM` and `WORKER_HOSTNUM_BASE` (defaults `10.20.0.11` and `10.20.0.21`). The short names stay `k8scp` and `k8swk`; the VM name is a second alias (`k8s-cp-01`, `k8s-wk-01` with the default prefix):
+
+```sshconfig
+Host k8scp <control-plane-name>
+    HostName 10.20.0.11
+    User <ADMIN_USERNAME>
+    ProxyJump <ssh_alias>
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+
+Host k8swk <worker-name>
+    HostName 10.20.0.21
+    User <ADMIN_USERNAME>
+    ProxyJump <ssh_alias>
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+```
+
+After that include is present, `ssh <ssh_alias>` reaches the hypervisor, `ssh k8scp` reaches the control plane, and `ssh k8swk` reaches the worker. `ssh <ADMIN_USERNAME>@10.20.0.11` is the same path through the `Host 10.20.0.*` block. OpenTofu uses `qemu+sshcmd://` and this client config. The render overwrites these files.
 
 After a reinstall, compare the console fingerprint (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) with the key SSH offers before accepting it. Remove a stale entry with `ssh-keygen -R <HOST_IP>`. The full check is in [`docs/deployment.md`](docs/deployment.md), section 1.3.
 
