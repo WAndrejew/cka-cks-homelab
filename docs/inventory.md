@@ -101,7 +101,7 @@ Facts below were observed after `tofu apply` and the VM checks. Items marked *pe
 
 ## 3c. Verified Guest State After Phase 3 Node Prerequisites (2026-11-28)
 
-Facts below were observed after `ansible-playbook playbooks/k8s-nodes.yml` on both guests. `kubeadm init` and `join` have not been run.
+Facts below were observed after `ansible-playbook playbooks/k8s-nodes.yml` on both guests. At that time `kubeadm init` and `join` had not been run. The cluster built afterwards is in section 3d.
 
 | Area | Verified Value | Evidence |
 | :--- | :--- | :--- |
@@ -116,6 +116,17 @@ Facts below were observed after `ansible-playbook playbooks/k8s-nodes.yml` on bo
 | Kubernetes apt source | `https://pkgs.k8s.io/core:/stable:/v1.37/deb/`, suite `/`, signed by `/etc/apt/keyrings/kubernetes-apt-keyring.asc`. The role pins SHA256 `7627818cf7bae52f9008c93e8b1f961f53dea11d40891778de216fb1b43be54d` and fingerprint `DE15B14486CD377B9E876E1A234654DA9A296436` (expires 2026-12-29). `k8s-nodes.yml` on 2026-11-29 left the installed key unchanged | `get_url` checksum; `gpg --show-keys` |
 | Guest sshd | Drop-in `/etc/ssh/sshd_config.d/10-homelab-hardening.conf` on both guests. `sshd -T` (2026-11-29): `passwordauthentication no`, `permitrootlogin no`, `kbdinteractiveauthentication no`, `pubkeyauthentication yes`. Fresh `BatchMode` login via `ProxyJump` works | `sudo sshd -T`; `ssh -J homelab` |
 | Guest UFW | Installed and inactive on both guests | `sudo ufw status` |
+
+## 3d. Cluster after LFS258 Chapter 3 (2026-11-30)
+
+Chapter 3 (exercises 3.1–3.5) was completed manually. Facts below were read from an SSH session on `k8s-cp-01` the same day. Exercise 3.4 and 3.5 workloads were not rechecked after the operator finished the chapter.
+
+| Area | Verified Value | Evidence |
+| :--- | :--- | :--- |
+| Nodes | `cp` `Ready` control-plane, `worker` `Ready`, both `v1.37.3` | `kubectl get nodes` |
+| CNI | Cilium agent, envoy, and operator `Running` on both nodes | `kubectl get pods -A` |
+| Taints | none on `cp` or `worker` | `kubectl describe node` |
+| `crictl` | Exercise 3.3 `crictl config` failed (`command not found`). Later the same day `k8s-cp-01` had `cri-tools` `1.37.0-1.1` unheld; `k8s-wk-01` had no `crictl`. The role pin is not applied | `crictl`, `dpkg-query`, `apt-mark showhold` |
 
 ---
 

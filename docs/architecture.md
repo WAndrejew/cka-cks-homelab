@@ -1,6 +1,6 @@
 # Homelab Architecture
 
-> **Architecture Status:** Phases 1–3 are applied on the reference host (2026-11-28). `kubeadm init` and `join` have not been run.
+> **Architecture Status:** Phases 1–3 are applied on the reference host (2026-11-28). LFS258 chapter 3 (`kubeadm init`, Cilium, `kubeadm join`) was completed manually on 2026-11-30.
 > Significant technology selections are recorded as ADRs under [`docs/adr/`](adr/README.md).
 
 ## 1. Layered System Architecture
@@ -10,7 +10,7 @@ The platform is structured into four strictly decoupled layers so each layer can
 ```text
 +-----------------------------------------------------------------------------------+
 | Layer 3: Kubernetes & CKA/CKS Workloads (Manual / Opt-In Automation)              |
-| - kubeadm v1.37 (candidate), kubelet, kubectl                                     |
+| - kubeadm v1.37 (candidate), kubelet, kubectl, cri-tools (crictl)                |
 | - Cilium CNI (NetworkPolicy enforcement), CoreDNS, etcd                           |
 | - CKA/CKS practice workloads, RBAC, PSS, Audit Logs, Falco/Trivy                  |
 +-----------------------------------------------------------------------------------+

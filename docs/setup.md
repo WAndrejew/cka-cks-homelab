@@ -74,7 +74,7 @@ Optional keys are commented in `lab.env.example`. Leave them unset to keep the d
 - Guest names `k8s-cp-01` and `k8s-wk-01`, bridge `virbr-k8s`, MAC prefix `52:54:00:20:00`
 - DNS domain `<hostname>.internal`, pool `/var/lib/libvirt/pools/<hostname>`
 - Installer locale `en_US.UTF-8`, keyboard `us` / `altgr-intl`
-- Kubernetes `1.37.3-1.1`, containerd `2.2.2-0ubuntu1.2`
+- Kubernetes `1.37.3-1.1`, cri-tools `1.37.0-1.1`, containerd `2.2.2-0ubuntu1.2`
 - Host check Ubuntu `26.04` `x86_64`, RAM ceiling `5632` MiB, zram `2048` MiB, modules `kvm,kvm_intel`
 
 The VM network, the LAN, the pod CIDR, and the service CIDR must not overlap. Guest addresses are DHCP reservations; do not add a second static addressing path.
@@ -130,7 +130,7 @@ The container runs as the calling user, with the repository, `~/.ssh`, and `~/.c
 
 ## 4. What stays manual
 
-Cluster bootstrap, upgrades, etcd backup and restore, and the CKA/CKS drills stay outside this setup. The node playbook installs and holds `kubelet`, `kubeadm`, and `kubectl` `1.37.3-1.1` and `containerd` from the Ubuntu archive. It does not create a cluster.
+Cluster bootstrap, upgrades, etcd backup and restore, and the CKA/CKS drills stay outside this setup. The node playbook installs and holds `kubelet`, `kubeadm`, and `kubectl` `1.37.3-1.1`, `cri-tools` `1.37.0-1.1` (`crictl`), and `containerd` from the Ubuntu archive. It does not create a cluster. The `v1.37` package index has no `cri-tools` build at `1.37.3-1.1`.
 
 ## 5. Publishing a fork
 

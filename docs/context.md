@@ -28,7 +28,7 @@ A central design principle of this project is **automating tedious plumbing whil
 - **Automated via IaC (Ansible + OpenTofu + Cloud-Init):**
   - Physical hypervisor hardening (SSH, UFW, headless `multi-user.target`, lid/suspend inhibition, host `zram` OOM buffer, KVM/libvirt packages, storage pool, and NAT network).
   - Virtual machine lifecycle (thin-provisioned QCOW2 disks from Ubuntu 26.04 LTS Cloud Images, CPU/RAM sizing, libvirt DHCP reservations as the single addressing source, SSH key injection via Cloud-Init).
-  - Optional baseline node preparation (kernel modules `overlay`/`br_netfilter`, Kubernetes `sysctl` flags, `swapoff`, `containerd` with `SystemdCgroup = true`, and pinned `kubeadm`/`kubelet`/`kubectl` packages).
+  - Optional baseline node preparation (kernel modules `overlay`/`br_netfilter`, Kubernetes `sysctl` flags, `swapoff`, `containerd` with `SystemdCgroup = true`, and pinned `kubeadm`/`kubelet`/`kubectl`/`cri-tools` packages).
 - **Intentionally Preserved for Manual Practice / Explicit Opt-In:**
   - `kubeadm init` and `kubeadm join` workflows, token/discovery-hash generation, and kubeconfig setup.
   - CNI installation, inspection, and `NetworkPolicy` enforcement drills.

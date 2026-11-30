@@ -8,6 +8,10 @@ k8s_node_prereq_minor_version: "1.37"
 # (amd64, verified 2026-11-28). Update deliberately together with the minor version.
 k8s_node_prereq_package_version: "1.37.3-1.1"
 
+# cri-tools (crictl) from the same index. The v1.37 repo has no 1.37.3 build;
+# 1.37.0-1.1 is the newest amd64 package (verified 2026-11-30).
+k8s_node_prereq_cri_tools_version: "1.37.0-1.1"
+
 k8s_node_prereq_apt_repo_uri: "https://pkgs.k8s.io/core:/stable:/v{{ k8s_node_prereq_minor_version }}/deb/"
 k8s_node_prereq_apt_key_url: "https://pkgs.k8s.io/core:/stable:/v{{ k8s_node_prereq_minor_version }}/deb/Release.key"
 k8s_node_prereq_apt_keyring: /etc/apt/keyrings/kubernetes-apt-keyring.asc

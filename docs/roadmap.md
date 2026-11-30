@@ -81,7 +81,7 @@ No Ansible playbook or OpenTofu configuration may be applied until all gate crit
 
 ## Phase 3: Kubernetes Node Prerequisites & `kubeadm` Bootstrap
 
-**Status:** In progress (2026-11-28): node prerequisites applied and verified on `k8s-cp-01` and `k8s-wk-01`; `kubeadm init` and `join` not yet run
+**Status:** Node prerequisites applied (2026-11-28). LFS258 chapter 3 (Installation and Configuration, exercises 3.1–3.5) completed manually on 2026-11-30. Re-applying `k8s-nodes.yml` so `cri-tools` is held on both guests is still open.
 
 - [x] Re-verify the Kubernetes version used by the CKA/CKS exam environment (Linux Foundation FAQ) before pinning packages (2026-11-28: CKA and CKS exam environment run Kubernetes `v1.37`; `pkgs.k8s.io` v1.37 index provides `kubelet`, `kubeadm`, `kubectl` `1.37.3-1.1` for amd64).
 - [x] Implement Ansible node prerequisite role `k8s_node_prereq` and playbook `playbooks/k8s-nodes.yml` (2026-11-28: `containerd` `2.2.2-0ubuntu1.2` from the Ubuntu archive with `SystemdCgroup = true`, `overlay`/`br_netfilter` and bridge/forwarding sysctls persisted, swap and cgroup v2 asserted, pinned Kubernetes packages on hold). Offline gate passes. `--check --diff` passes on both nodes. The real run (`playbooks/k8s-nodes.yml`) passed on both nodes after two fixes (check-mode guard for the kubelet install, `/etc/containerd` directory creation). Verified on both guests (2026-11-28): cgroup v2, swap off (0 entries), `SystemdCgroup = true` in `/etc/containerd/config.toml`, `containerd` 2.2.2-0ubuntu1.2 active, `kubelet`/`kubeadm`/`kubectl` `1.37.3-1.1` on hold, `kubelet` enabled and inactive (expected until `kubeadm init`/`join`), modules `overlay` and `br_netfilter` loaded, bridge and forwarding sysctls set to 1, pkgs.k8s.io source `v1.37` signed by `/etc/apt/keyrings/kubernetes-apt-keyring.asc`. The role now pins that key's SHA256 and fingerprint; the guests receive the check on the next `k8s-nodes.yml` apply. The snapshot item below is done; `kubeadm` is not started.
@@ -90,13 +90,14 @@ No Ansible playbook or OpenTofu configuration may be applied until all gate crit
 - CNI decision (2026-11-28): Cilium `1.19.1` as used in LFS258, see [ADR-0006](adr/0006-cilium-cni-plugin.md). Pod CIDR stays `10.244.0.0/16` (ADR-0004), not the course's `192.168.0.0/16`. Cilium memory use on the 2.5 GiB guests is not measured yet.
 - Risk: the Kubernetes apt signing key `DE15B14486CD377B9E876E1A234654DA9A296436` expires on 2026-12-29. The role pins this fingerprint and the key's SHA256. Check for a renewed key before the upgrade exercise and update both pins together.
 - [x] Create clean pre-bootstrap VM snapshots (`virsh snapshot-create-as`) for rapid exam drill resets (2026-11-29: both domains shut off, internal snapshot `pre-bootstrap` created with the cidata ISO still attached, then started again. `snapshot-list` shows state `shutoff`, location internal. Guest SSH works; `kubeadm init` has still not been run. Revert is not tested).
-- [ ] Perform initial `kubeadm init` + Cilium CNI deployment + `kubeadm join` (manual practice first, optional helper playbook second).
+- [x] Perform initial `kubeadm init` + Cilium CNI deployment + `kubeadm join` (2026-11-30, manual LFS258 chapter 3, no helper playbook). Observed from `k8s-cp-01`: nodes `cp` (control-plane) and `worker` `Ready`, both `v1.37.3`; Cilium agent and operator `Running`; no taints. Exercise 3.3 `crictl config` did not finish: `crictl` was not installed. Afterwards `k8s-cp-01` has `cri-tools` `1.37.0-1.1` unheld and `k8s-wk-01` still has no `crictl`.
+- [ ] Re-apply `playbooks/k8s-nodes.yml` so `cri-tools` `1.37.0-1.1` is installed and held on both guests. The role pins it (2026-11-30). The 2026-11-28 apply did not.
 
 ---
 
 ## Phase 4: CKA & CKS Practice Scenarios
 
-**Status:** Planned
+**Status:** Planned. LFS258 chapter 4 (etcd backup and the control-plane upgrade) has not been started (2026-11-30).
 
 - [ ] **CKA Drills:** `etcd` snapshot backup/restore, minor version upgrade drills, broken `kubelet`/static-pod troubleshooting, RBAC/NetworkPolicy/Ingress/Gateway API labs, optional 2-worker scheduling/drain labs (with adjusted VM RAM budget).
 - [ ] **CKS Drills:** API server audit policy, Pod Security Admission, AppArmor & seccomp profiles, runtime threat detection (Falco), container/SBOM vulnerability scanning (Trivy), supply-chain admission controls.

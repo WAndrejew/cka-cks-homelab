@@ -70,6 +70,9 @@ DEFAULTS = {
     "KEYBOARD_VARIANT": "altgr-intl",
     "KUBERNETES_MINOR_VERSION": "1.37",
     "KUBERNETES_PACKAGE_VERSION": "1.37.3-1.1",
+    # cri-tools tracks the Kubernetes minor version, not the kubelet patch.
+    # The v1.37 index has 1.37.0-1.1 and no 1.37.3-1.1 (verified 2026-11-30).
+    "CRI_TOOLS_VERSION": "1.37.0-1.1",
     "CONTAINERD_VERSION": "2.2.2-0ubuntu1.2",
     "KUBERNETES_APT_KEY_CHECKSUM": "sha256:7627818cf7bae52f9008c93e8b1f961f53dea11d40891778de216fb1b43be54d",
     "KUBERNETES_APT_KEY_FINGERPRINT": "DE15B14486CD377B9E876E1A234654DA9A296436",
@@ -257,6 +260,7 @@ def build(env: dict[str, str], public_key: str) -> dict[str, object]:
     k8s_package = require_match(
         optional(env, "KUBERNETES_PACKAGE_VERSION"), PACKAGE_RE, "KUBERNETES_PACKAGE_VERSION"
     )
+    cri_tools_version = require_match(optional(env, "CRI_TOOLS_VERSION"), PACKAGE_RE, "CRI_TOOLS_VERSION")
     containerd_version = require_match(optional(env, "CONTAINERD_VERSION"), PACKAGE_RE, "CONTAINERD_VERSION")
     apt_checksum = require_match(
         optional(env, "KUBERNETES_APT_KEY_CHECKSUM"), CHECKSUM_RE, "KUBERNETES_APT_KEY_CHECKSUM"
@@ -332,6 +336,7 @@ def build(env: dict[str, str], public_key: str) -> dict[str, object]:
         "keyboard_variant": keyboard_variant,
         "kubernetes_minor_version": k8s_minor,
         "kubernetes_package_version": k8s_package,
+        "cri_tools_version": cri_tools_version,
         "containerd_version": containerd_version,
         "kubernetes_apt_key_checksum": apt_checksum,
         "kubernetes_apt_key_fingerprint": apt_fingerprint,

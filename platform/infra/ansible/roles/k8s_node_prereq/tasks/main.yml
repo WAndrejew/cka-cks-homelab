@@ -168,12 +168,13 @@
   when: not ansible_check_mode
 
 # In check mode the pkgs.k8s.io repository and key are not written, so the pinned packages are not resolvable.
-- name: Install kubelet, kubeadm and kubectl at the pinned revision
+- name: Install kubelet, kubeadm, kubectl and cri-tools at the pinned revision
   ansible.builtin.apt:
     name:
       - "kubelet={{ k8s_node_prereq_package_version }}"
       - "kubeadm={{ k8s_node_prereq_package_version }}"
       - "kubectl={{ k8s_node_prereq_package_version }}"
+      - "cri-tools={{ k8s_node_prereq_cri_tools_version }}"
     state: present
     allow_downgrade: false
   when: not ansible_check_mode
@@ -186,6 +187,7 @@
     - kubelet
     - kubeadm
     - kubectl
+    - cri-tools
   when: not ansible_check_mode
 
 # kubelet stays enabled but is not started here; it restarts until kubeadm init/join provides its config.

@@ -2,9 +2,9 @@
 
 Reproducible local Kubernetes homelab engineered with **KVM/libvirt**, **OpenTofu**, **Cloud-Init**, **Ansible**, and **`kubeadm`** on a single Ubuntu 26.04.1 LTS host, designed specifically for **Certified Kubernetes Administrator (CKA)** and **Certified Kubernetes Security Specialist (CKS)** practice.
 
-> **Current Status (2026-11-29): Phases 1–3 applied, cluster bootstrap still manual**
+> **Current Status (2026-11-30): Phases 1–3 applied, LFS258 chapter 3 done by hand**
 >
-> The physical hypervisor (`homelab`, Lenovo Yoga 720-13IKB, Ubuntu 26.04.1 LTS) hosts two KVM guests, `k8s-cp-01` and `k8s-wk-01`. Both have containerd, `kubelet`, `kubeadm` and `kubectl` `1.37.3` installed and held. Guest SSH is key-only, and forwarding from the guest network into the home LAN is dropped. `kubeadm init` and `join` have **not** been run. Verified facts are in [`docs/inventory.md`](docs/inventory.md); the phase checklist is [`docs/roadmap.md`](docs/roadmap.md).
+> The physical hypervisor (`homelab`, Lenovo Yoga 720-13IKB, Ubuntu 26.04.1 LTS) hosts two KVM guests, `k8s-cp-01` and `k8s-wk-01`. Both have containerd, `kubelet`, `kubeadm` and `kubectl` `1.37.3` installed and held. Guest SSH is key-only, and forwarding from the guest network into the home LAN is dropped. LFS258 chapter 3 is complete: `kubeadm init`, Cilium, and `kubeadm join` were run manually. Nodes `cp` and `worker` are `Ready` at `v1.37.3`. `cri-tools` is pinned in the node role and is not held on both guests yet. Verified facts are in [`docs/inventory.md`](docs/inventory.md); the phase checklist is [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Purpose
 
