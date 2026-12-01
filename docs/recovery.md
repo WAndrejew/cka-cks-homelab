@@ -39,6 +39,16 @@ Although `platform/infra/ansible/roles/ssh_firewall` proves key login over an in
 
 ---
 
+### 1.1 Starting the Hypervisor After the Nightly Power-Off
+
+`homelab-nightly-poweroff.timer` shuts the host down at 22:00 Europe/Berlin. The host has no remote power-on ([ADR-0010](adr/0010-manual-host-power-on.md)):
+
+1. Press the power button on the Lenovo Yoga 720 at the laptop. Wait for the Ubuntu boot to finish.
+2. From WSL2, check SSH: `ssh -o BatchMode=yes homelab true`.
+3. Check the libvirt state: `ssh homelab "virsh -c qemu:///system list --all"`. The VM autostart state after a full host power cycle is not verified yet (see `docs/roadmap.md`). Start any VM that stays `shut off` manually with `virsh start`.
+
+---
+
 ## 2. Temporarily Re-Enabling Graphical Desktop Diagnostics
 
 Because `platform/infra/ansible/roles/headless` switches the default boot target to `multi-user.target` **without** uninstalling desktop packages:

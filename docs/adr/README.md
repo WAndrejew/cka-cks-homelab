@@ -21,3 +21,4 @@ This directory records significant architectural and technology decisions for th
 | [ADR-0007](0007-passwordless-sudo-on-lab-guests.md) | Passwordless sudo for the Administrative User on Lab Guests | Accepted |
 | [ADR-0008](0008-setup-container.md) | Run the lab setup from a container | Accepted |
 | [ADR-0009](0009-deny-guest-forwarding-into-home-lan.md) | Deny Guest Forwarding into the Home LAN | Accepted |
+| [ADR-0010](0010-manual-host-power-on.md) | Power On the Hypervisor Manually | Accepted |
