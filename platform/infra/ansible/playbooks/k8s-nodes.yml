@@ -1,6 +1,7 @@
 ---
 # Kubernetes node prerequisites for the homelab VMs (Phase 3, ADR-0004).
-# Prepares sshd hardening, containerd, kernel modules, sysctls and the pinned kubelet/kubeadm/kubectl/cri-tools packages.
+# Prepares sshd hardening, containerd, kernel modules, sysctls and the pinned
+# kubelet/kubeadm/kubectl/cri-tools packages.
 # Does NOT run kubeadm init or join: cluster lifecycle stays a manual practice workflow.
 # Requires an explicit user approval before execution. Run with --check --diff first.
 - name: Prepare Kubernetes node prerequisites
