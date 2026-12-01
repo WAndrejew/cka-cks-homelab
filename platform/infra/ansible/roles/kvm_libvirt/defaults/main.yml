@@ -11,3 +11,6 @@ kvm_libvirt_packages:
 kvm_libvirt_kernel_modules:
   - kvm
   - kvm_intel
+# libvirt-guests: shut guests down (not managed save) on host shutdown, wait at most 120 s per run.
+kvm_libvirt_guests_on_shutdown: shutdown
+kvm_libvirt_guests_shutdown_timeout: 120

@@ -67,7 +67,7 @@ variable "max_total_vm_memory_mib" {
 variable "vm_autostart" {
   description = "Whether libvirt automatically starts Kubernetes VMs when the physical host boots."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "vm_running" {

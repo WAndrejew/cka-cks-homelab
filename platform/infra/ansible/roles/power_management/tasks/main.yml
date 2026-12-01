@@ -89,3 +89,6 @@
     - item.stdout is defined
     - "'Power save: on' in item.stdout"
   changed_when: true
+
+- name: Configure nightly power off of the hypervisor
+  ansible.builtin.import_tasks: nightly_poweroff.yml

@@ -1,0 +1,9 @@
+# Managed by Ansible (role: power_management)
+# Started by homelab-nightly-poweroff.timer. Requests a normal system shutdown, so
+# libvirt-guests.service stops the Kubernetes VMs gracefully before the host powers off.
+[Unit]
+Description=Power off the homelab hypervisor (scheduled)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --no-block poweroff

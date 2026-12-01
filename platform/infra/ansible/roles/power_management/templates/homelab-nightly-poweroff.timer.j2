@@ -1,0 +1,14 @@
+# Managed by Ansible (role: power_management)
+[Unit]
+Description=Nightly power off of the homelab hypervisor
+
+[Timer]
+# Local host time (Europe/Berlin).
+OnCalendar={{ power_management_nightly_poweroff_calendar }}
+AccuracySec=1s
+# Do not catch up on missed activations: a boot after the scheduled time must not
+# shut the host down again immediately.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

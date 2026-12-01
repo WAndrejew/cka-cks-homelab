@@ -12,3 +12,7 @@ power_management_sleep_targets:
   - suspend.target
   - hibernate.target
   - hybrid-sleep.target
+# Scheduled power off (local time, host timezone Europe/Berlin). The timer runs a normal
+# system shutdown, so libvirt-guests stops the VMs first (see kvm_libvirt).
+power_management_nightly_poweroff_enabled: true
+power_management_nightly_poweroff_calendar: "*-*-* 22:00:00"

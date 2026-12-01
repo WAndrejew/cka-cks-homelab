@@ -76,6 +76,7 @@ Facts below were observed on `homelab` after `host-foundation.yml` was applied. 
 | SSH daemon hardening | Effective `sshd -T`: `passwordauthentication no`, `permitrootlogin no`, `kbdinteractiveauthentication no`, `pubkeyauthentication yes`; key login works in new sessions | `sudo sshd -T`; `ssh -o BatchMode=yes homelab` |
 | UFW | Active; `Default: deny (incoming), allow (outgoing), deny (routed)`; `22/tcp ALLOW IN <LAN_CIDR>` only. Since 2026-11-29 a `DENY FWD` from `10.20.0.0/24` to `<LAN_CIDR>` is listed before the general guest `ALLOW FWD`. That UFW rule does not see the packets: `LIBVIRT_FWO` ACCEPTs them first | `sudo ufw status verbose`; `iptables -S FORWARD` |
 | Guest LAN drop | nftables table `homelab_guest_policy`, forward priority `-10`, drops `virbr-k8s` / `10.20.0.0/24` to `<LAN_CIDR>`. Loaded by `homelab-guest-lan-nft.service`. Distribution `nftables.service` stays disabled. Verified 2026-11-29: guest HTTPS 200, VM-to-VM ping 0 % loss, LAN gateway unreachable | `nft list table inet homelab_guest_policy`; guest `curl` and `ping` |
+| Nightly power off | `homelab-nightly-poweroff.timer` enabled and active, `OnCalendar=*-*-* 22:00:00`, `Persistent=false`. Next elapse 2026-12-01 22:00 CET. The service unit was inactive. `libvirt-guests`: `ON_SHUTDOWN=shutdown`, `SHUTDOWN_TIMEOUT=120` | `systemctl list-timers`; `grep` on `/etc/default/libvirt-guests` |
 
 ---
 
@@ -89,7 +90,7 @@ Facts below were observed after `tofu apply` and the VM checks. Items marked *pe
 | Pool autostart after host reboot | `homelab` pool and `k8s-homelab` network `running`/`active`, `Autostart: yes` after `sudo reboot` (2026-11-28) | `virsh pool-info`, `virsh net-info` |
 | Virtual network | `k8s-homelab` active, autostart `yes`, bridge `virbr-k8s`, `10.20.0.0/24`, gateway `10.20.0.1`, domain `homelab.internal` | `virsh net-list --all`, `tofu output` |
 | DHCP leases | `52:54:00:20:00:11` -> `10.20.0.11` (`k8s-cp-01`); `52:54:00:20:00:21` -> `10.20.0.21` (`k8s-wk-01`) | `virsh net-dhcp-leases k8s-homelab` |
-| Domains | `k8s-cp-01` and `k8s-wk-01` both `running`; 2 vCPU, 2560 MiB each | `virsh list --all` |
+| Domains | `k8s-cp-01` and `k8s-wk-01` both `running`; 2 vCPU, 2560 MiB each. Since 2026-12-01 both have `Autostart: enable` (set with `virsh autostart` after `tofu apply` failed on the `pre-bootstrap` snapshots) | `virsh list --all`; `virsh dominfo` |
 | Cloud-Init | `status: done` on both VMs | `cloud-init status` via `ssh -J homelab` |
 | Swap in VMs | 0 swap entries on both VMs | `swapon --show` |
 | Guest egress | HTTP 200 from `https://ubuntu.com` via NAT on both VMs | `curl -4` |

@@ -24,6 +24,22 @@
     update_cache: true
     cache_valid_time: 3600
 
+# Guests must receive a clean ACPI shutdown when the host powers off (nightly timer in
+# power_management). Set explicitly, because the default lives in the package script only.
+# The file is created by the package above, so this runs after the install and not in check mode.
+- name: Ensure libvirt-guests stops running VMs on host shutdown with a bounded timeout
+  ansible.builtin.lineinfile:
+    path: /etc/default/libvirt-guests
+    regexp: "^#?\\s*{{ item.key }}="
+    line: "{{ item.key }}={{ item.value }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { key: ON_SHUTDOWN, value: "{{ kvm_libvirt_guests_on_shutdown }}" }
+    - { key: SHUTDOWN_TIMEOUT, value: "{{ kvm_libvirt_guests_shutdown_timeout }}" }
+  when: not ansible_check_mode
+
 # libvirtd uses socket activation on Ubuntu 26.04: libvirtd.socket owns the API endpoint and
 # starts libvirtd.service on demand. Starting the service directly would conflict with that
 # design and make every run report a change. In check mode the packages are only simulated,
